@@ -19,54 +19,6 @@ const VENDOR_CN = {
   microsoft: '微软',
 };
 
-const BRAND_PREFIX = [
-  [/^DeepSeek\b/i, 'DeepSeek'],
-  [/^Gemini\b/i, '谷歌 Gemini'],
-  [/^GPT\b/i, 'GPT'],
-  [/^Claude\b/i, 'Claude'],
-  [/^Qwen/i, '通义千问'],
-  [/^GLM\b/i, '智谱 GLM'],
-  [/^Kimi\b/i, 'Kimi'],
-  [/^MiniMax\b/i, 'MiniMax'],
-  [/^Doubao\b/i, '豆包'],
-  [/^ERNIE\b/i, '文心'],
-  [/^Hunyuan\b/i, '腾讯混元'],
-  [/^Hy\d/i, '腾讯混元'],
-  [/^MiMo\b/i, '小米 MiMo'],
-  [/^Step\b/i, '阶跃 Step'],
-  [/^Grok\b/i, 'Grok'],
-  [/^Mistral\b/i, 'Mistral'],
-  [/^Llama\b/i, 'Llama'],
-  [/^Coding\b/i, '编程'],
-  [/^Auto$/i, '自动路由'],
-];
-
-const SUFFIX_CN = [
-  [/\bFlash\b/gi, '极速版'],
-  [/\bTurbo\b/gi, '增强版'],
-  [/\bMini\b/gi, '迷你版'],
-  [/\bLite\b/gi, '轻量版'],
-  [/\bMax\b/gi, '旗舰版'],
-  [/\bUltra\b/gi, '旗舰版'],
-  [/\bPlus\b/gi, '增强版'],
-  [/\bPrime\b/gi, '尊享版'],
-  [/\bFast\b/gi, '快速版'],
-  [/\bHighspeed\b/gi, '高速版'],
-  [/\bUltraspeed\b/gi, '超高速版'],
-  [/\bPreview\b/gi, '预览版'],
-  [/\bExp\b/gi, '实验版'],
-  [/\bThinking\b/gi, '思考版'],
-  [/\bReasoner\b/gi, '推理版'],
-  [/\bVision\b/gi, '视觉版'],
-  [/\bCoder\b/gi, '代码版'],
-  [/\bCode\b/gi, '代码版'],
-  [/\bInstruct\b/gi, '指令版'],
-  [/\bChat\b/gi, '对话版'],
-  [/\bDistill\b/gi, '蒸馏版'],
-  [/\bSpeciale\b/gi, '特别版'],
-  [/\bPro\b/gi, '专业版'],
-];
-
 const FEATURE_CN = {
   thinking: '深度思考',
   tools: '工具调用',
@@ -91,7 +43,7 @@ function inferVendorFromId(modelId) {
   if (id.startsWith('gemini')) return 'google';
   if (id.startsWith('gpt')) return 'openai';
   if (id.startsWith('claude')) return 'anthropic';
-  if (id.startsWith('qwen')) return 'alibaba';
+  if (id.startsWith('qwen') || id.startsWith('qwen')) return 'alibaba';
   if (id.startsWith('glm')) return 'zhipu';
   if (id.startsWith('kimi') || id.startsWith('moonshot')) return 'moonshot';
   if (id.startsWith('minimax')) return 'minimax';
@@ -105,31 +57,16 @@ function inferVendorFromId(modelId) {
   return '';
 }
 
-export function chineseModelName(modelName, modelId = '') {
-  let name = String(modelName || modelId || '').trim();
-  if (!name) return '';
-  if (/[\u4e00-\u9fa5]/.test(name)) return name;
-
-  name = name.replace(/\(free\)/gi, '（免费）').replace(/\[free\]/gi, '（免费）');
-
-  for (const [pattern, replacement] of BRAND_PREFIX) {
-    if (pattern.test(name)) {
-      name = name.replace(pattern, replacement);
-      break;
-    }
-  }
-  for (const [pattern, replacement] of SUFFIX_CN) {
-    name = name.replace(pattern, replacement);
-  }
-  return name.replace(/\s+/g, ' ').trim();
-}
-
+// 模型名属于固定英文品牌名，不做翻译；仅把简介转成中文。
 export function chineseModelDescription(m) {
+  const modelName = String(m.model_name || m.model_id || '').replace(/\(free\)/gi, '（免费）').trim();
   const parts = [];
-  const vendorCn = VENDOR_CN[m.vendor] || VENDOR_CN[inferVendorFromId(m.model_id)] || '';
-  const name = chineseModelName(m.model_name, m.model_id);
-  let title = name || m.model_id;
-  if (vendorCn && !title.startsWith(vendorCn)) title = `${vendorCn} ${title}`;
+  const vendorKey = m.vendor || inferVendorFromId(m.model_id);
+  const vendorCn = VENDOR_CN[vendorKey] || '';
+  let title = modelName || m.model_id;
+  if (vendorCn && !title.toLowerCase().startsWith(vendorCn.toLowerCase())) {
+    title = `${vendorCn} ${title}`;
+  }
   parts.push(title);
 
   const features = String(m.features || '')
@@ -150,7 +87,17 @@ export function chineseModelDescription(m) {
     parts.push(`${Number.isInteger(wan) ? wan : wan.toFixed(1)} 万 tokens 上下文`);
   }
 
+  const maxOutput = Number(m.max_output) || 0;
+  if (maxOutput > 0) {
+    const wan = maxOutput / 10000;
+    parts.push(`最大输出 ${Number.isInteger(wan) ? wan : wan.toFixed(1)} 万 tokens`);
+  }
+
   if (m.retire_stage === 'deprecated') parts.push('已公告即将下线');
+
+  if (/\(free\)|-free$/i.test(`${m.model_name || ''} ${m.model_id || ''}`)) {
+    parts.push('当前可免费使用');
+  }
 
   return `${parts.join('，')}。`;
 }

@@ -86,7 +86,7 @@ npm run dev
 
 - 模型源：`https://aihubmix.com/api/v1/models`
 - 已导入：608 个 chat-compatible 活跃 LLM 模型 + `deepseek-flash` / `deepseek-v4-pro` 别名
-- 模型名和简介已自动翻译为中文，例如 `DeepSeek V4.1 极速版`、`通义千问4 35B A3B`
+- 模型名保留 AIHubMix 英文原名（例如 DeepSeek V4.1 Flash、Gemini Helium），简介自动生成中文说明（能力、输入模态、上下文、最大输出、免费标记）
 - AIHubMix 充值后运行 `node server/import-aihubmix.js` 和 `node server/activate-aihubmix.js`，会刷新价格并启用全部模型
 - 实时上游余额：在 `aihubmix.com/setting` 生成「系统访问令牌」后保存到 `D:\dsh\api-relay\aihubmix-access-token.txt`，管理后台/钱包页会显示 AIHubMix 余额并按 1 USD = 7.1 元换算成人民币，每 30 秒刷新
 - 定价策略：AIHubMix 模型按基础成本价（不依赖限时优惠）+ 35% 服务费，限时优惠期间多出的折扣作为额外利润；DeepSeek 官方上游维持按官方均价 + 20% 服务费
