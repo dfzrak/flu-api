@@ -1,0 +1,12 @@
+node_modules/
+web/node_modules/
+web/dist/
+server/data/*.db
+server/data/*.db-*
+payment/
+.tmp-pylibs/
+*.log
+*.key
+*.pem
+.env
+.env.*

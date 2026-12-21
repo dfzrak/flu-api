@@ -1,0 +1,1502 @@
+import { useEffect, useMemo, useState } from 'react';
+
+type User = {
+  id: number;
+  username: string;
+  role: string;
+  status: number;
+  created_at: number;
+};
+
+type Me = {
+  user: User;
+  wallet: { balance: number };
+  stats: {
+    requests: number;
+    cost: number;
+    tokens: number;
+    todayRequests: number;
+    todayCost: number;
+  };
+};
+
+type Model = {
+  id: number;
+  model: string;
+  display_name: string;
+  provider: string;
+  input_price: number;
+  output_price: number;
+  cache_hit_price: number;
+  enabled: number;
+  description: string;
+};
+
+type KeyRow = {
+  id: number;
+  name: string;
+  key_prefix: string;
+  status: number;
+  quota: number;
+  used_quota: number;
+  allowed_models: string;
+  created_at: number;
+  last_used_at: number | null;
+};
+
+type UsageLog = {
+  id: number;
+  model: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  cost: number;
+  provider_cost: number;
+  status: string;
+  created_at: number;
+};
+
+type Transaction = {
+  id: number;
+  type: string;
+  amount: number;
+  balance_after: number;
+  note: string;
+  created_at: number;
+};
+
+type PaymentOrder = {
+  id: number;
+  user_id: number;
+  amount: number;
+  pay_amount: number;
+  credits: number;
+  method: string;
+  status: string;
+  payer_note: string;
+  created_at: number;
+  submitted_at: number | null;
+  username?: string;
+};
+
+async function api<T = any>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(path, {
+    credentials: 'include',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+  });
+  const text = await res.text();
+  let data: any = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { success: false, message: text };
+  }
+  if (!res.ok || data?.success === false) {
+    throw new Error(data?.message || `请求失败 (${res.status})`);
+  }
+  return data as T;
+}
+
+function formatCredits(n: number) {
+  return `${(Number(n || 0) / 100).toFixed(2)} 元`;
+}
+
+function formatTime(ts: number | null | undefined) {
+  if (!ts) return '-';
+  return new Date(ts).toLocaleString('zh-CN', { hour12: false });
+}
+
+function formatPrice(p: number) {
+  return `${Number(p || 0)} 元 / 百万 tokens`;
+}
+
+function NavIcon({ name }: { name: string }) {
+  const map: Record<string, string> = {
+    dashboard: '◈',
+    wallet: '¥',
+    models: '▦',
+    keys: '⚿',
+    playground: '▶',
+    usage: '≡',
+    admin: '⚙',
+  };
+  return <span className="nav-icon">{map[name] || '•'}</span>;
+}
+
+export default function App() {
+  const [me, setMe] = useState<Me | null>(null);
+  const [models, setModels] = useState<Model[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState('dashboard');
+  const [toast, setToast] = useState('');
+
+  const notify = (message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(''), 3200);
+  };
+
+  const refreshMe = async () => {
+    try {
+      const data = await api<Me>('/api/me');
+      setMe(data);
+    } catch {
+      setMe(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const refreshModels = async () => {
+    try {
+      const data = await api<{ models: Model[] }>('/api/models');
+      setModels(data.models || []);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    refreshMe();
+    refreshModels();
+  }, []);
+
+  if (loading) return <div className="loading-screen">正在加载平台...</div>;
+  if (!me) return <AuthPage onAuth={refreshMe} />;
+
+  const logout = async () => {
+    try {
+      await api('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // ignore
+    }
+    setMe(null);
+  };
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark">F</div>
+          <div>
+            <div className="brand-name">Flu API</div>
+            <div className="brand-sub">AI 集合平台</div>
+          </div>
+        </div>
+        <nav className="nav">
+          {[
+            ['dashboard', '概览'],
+            ['wallet', '钱包'],
+            ['models', '模型广场'],
+            ['keys', 'API Key'],
+            ['playground', 'Playground'],
+            ['usage', '用量日志'],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              className={`nav-item ${page === key ? 'active' : ''}`}
+              onClick={() => setPage(key)}
+            >
+              <NavIcon name={key} />
+              <span>{label}</span>
+            </button>
+          ))}
+          {me.user.role === 'admin' && (
+            <button
+              className={`nav-item ${page === 'admin' ? 'active' : ''}`}
+              onClick={() => setPage('admin')}
+            >
+              <NavIcon name="admin" />
+              <span>管理后台</span>
+            </button>
+          )}
+        </nav>
+        <div className="sidebar-foot">
+          <div className="balance-mini">
+            <span>账户余额</span>
+            <strong>{formatCredits(me.wallet.balance)}</strong>
+          </div>
+        </div>
+      </aside>
+
+      <main className="main">
+        <header className="topbar">
+          <div>
+            <div className="topbar-title">{pageTitle(page)}</div>
+            <div className="topbar-sub">统一 API 网关 · DeepSeek 已接入</div>
+          </div>
+          <div className="user-chip">
+            <div className="avatar">{me.user.username.slice(0, 1).toUpperCase()}</div>
+            <div className="user-meta">
+              <div>{me.user.username}</div>
+              <span>{me.user.role === 'admin' ? '管理员' : '普通用户'}</span>
+            </div>
+            <button className="btn btn-ghost btn-small" onClick={logout}>
+              退出
+            </button>
+          </div>
+        </header>
+
+        <div className="content">
+          {page === 'dashboard' && <Dashboard me={me} onNavigate={setPage} />}
+          {page === 'wallet' && (
+            <WalletPage me={me} onRefresh={refreshMe} notify={notify} />
+          )}
+          {page === 'models' && (
+            <ModelsPage models={models} onNavigate={setPage} />
+          )}
+          {page === 'keys' && <KeysPage notify={notify} />}
+          {page === 'playground' && (
+            <PlaygroundPage models={models} onRefresh={refreshMe} />
+          )}
+          {page === 'usage' && <UsagePage />}
+          {page === 'admin' && <AdminPage notify={notify} onModelsChange={refreshModels} />}
+        </div>
+      </main>
+
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}
+
+function pageTitle(page: string) {
+  return (
+    {
+      dashboard: '概览',
+      wallet: '钱包',
+      models: '模型广场',
+      keys: 'API Key 管理',
+      playground: 'Playground',
+      usage: '用量日志',
+      admin: '管理后台',
+    }[page] || '概览'
+  );
+}
+
+function AuthPage({ onAuth }: { onAuth: () => Promise<void> }) {
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      await api(`/api/auth/${mode}`, {
+        method: 'POST',
+        body: JSON.stringify({ username, password }),
+      });
+      await onAuth();
+    } catch (err: any) {
+      setError(err.message || '操作失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="auth-page">
+      <div className="auth-glow" />
+      <div className="auth-card">
+        <div className="brand auth-brand">
+          <div className="brand-mark">F</div>
+          <div>
+            <div className="brand-name">Flu API</div>
+            <div className="brand-sub">AI 集合平台</div>
+          </div>
+        </div>
+        <h1>{mode === 'login' ? '登录你的工作台' : '创建平台账号'}</h1>
+        <p className="muted">
+          统一管理 DeepSeek 等模型，余额、API Key 和用量都在一个地方。
+        </p>
+        <form onSubmit={submit} className="form-stack">
+          <label className="field">
+            <span>用户名</span>
+            <input
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="3-20 位字母、数字或下划线"
+              autoComplete="username"
+            />
+          </label>
+          <label className="field">
+            <span>密码</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="至少 6 位"
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            />
+          </label>
+          {error && <div className="form-error">{error}</div>}
+          <button className="btn btn-primary btn-block" disabled={busy}>
+            {busy ? '请稍候...' : mode === 'login' ? '登录' : '注册并登录'}
+          </button>
+        </form>
+        <div className="auth-switch">
+          {mode === 'login' ? (
+            <>
+              还没有账号？
+              <button className="link-btn" onClick={() => setMode('register')}>
+                注册
+              </button>
+            </>
+          ) : (
+            <>
+              已有账号？
+              <button className="link-btn" onClick={() => setMode('login')}>
+                登录
+              </button>
+            </>
+          )}
+        </div>
+        <div className="auth-tip">默认管理员：admin / admin123456（首次登录后请修改）</div>
+      </div>
+    </div>
+  );
+}
+
+function Dashboard({ me, onNavigate }: { me: Me; onNavigate: (page: string) => void }) {
+  const stats = me.stats;
+  return (
+    <div className="page-stack">
+      <div className="hero-panel">
+        <div>
+          <div className="eyebrow">UNIFIED AI GATEWAY</div>
+          <h1>一个 API，接入多种模型</h1>
+          <p>
+            当前已接入 DeepSeek。使用平台 API Key 即可通过 OpenAI 兼容接口调用，余额和用量实时可见。
+          </p>
+          <div className="hero-actions">
+            <button className="btn btn-primary" onClick={() => onNavigate('playground')}>
+              去 Playground 测试
+            </button>
+            <button className="btn btn-ghost" onClick={() => onNavigate('keys')}>
+              创建 API Key
+            </button>
+          </div>
+        </div>
+        <div className="hero-orbit">
+          <div className="orbit-ring ring-one" />
+          <div className="orbit-ring ring-two" />
+          <div className="orbit-core">DS</div>
+        </div>
+      </div>
+
+      <div className="stat-grid">
+        <StatCard label="账户余额" value={formatCredits(me.wallet.balance)} hint="100 平台币 = 1 元" />
+        <StatCard label="今日请求" value={String(stats.todayRequests)} hint="最近 24 小时" />
+        <StatCard label="今日消费" value={formatCredits(stats.todayCost)} hint="按 token 计费" />
+        <StatCard label="累计 Token" value={stats.tokens.toLocaleString()} hint="全部调用" />
+      </div>
+
+      <div className="two-col">
+        <div className="panel">
+          <div className="panel-head">
+            <div>
+              <h2>快速开始</h2>
+              <p>三步完成第一次调用</p>
+            </div>
+          </div>
+          <div className="steps">
+            <div className="step-row">
+              <span className="step-num">1</span>
+              <div>
+                <strong>充值余额</strong>
+                <p>在钱包页使用模拟充值，100 平台币 = 1 元。</p>
+              </div>
+            </div>
+            <div className="step-row">
+              <span className="step-num">2</span>
+              <div>
+                <strong>创建 API Key</strong>
+                <p>在 API Key 页面生成平台密钥，只展示一次。</p>
+              </div>
+            </div>
+            <div className="step-row">
+              <span className="step-num">3</span>
+              <div>
+                <strong>调用统一接口</strong>
+                <p>Base URL：http://127.0.0.1:8787/v1</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="panel">
+          <div className="panel-head">
+            <div>
+              <h2>接口信息</h2>
+              <p>OpenAI 兼容</p>
+            </div>
+            <span className="badge badge-green">运行中</span>
+          </div>
+          <div className="endpoint-list">
+            <div>
+              <span>Base URL</span>
+              <code>http://127.0.0.1:8787/v1</code>
+            </div>
+            <div>
+              <span>Chat Completions</span>
+              <code>POST /v1/chat/completions</code>
+            </div>
+            <div>
+              <span>模型列表</span>
+              <code>GET /v1/models</code>
+            </div>
+            <div>
+              <span>鉴权方式</span>
+              <code>Authorization: Bearer sk-...</code>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ChangePasswordPanel />
+    </div>
+  );
+}
+
+function ChangePasswordPanel() {
+  const [oldPassword, setOldPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage('');
+    setError('');
+    setBusy(true);
+    try {
+      await api('/api/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ oldPassword, newPassword }),
+      });
+      setOldPassword('');
+      setNewPassword('');
+      setMessage('密码已修改');
+    } catch (err: any) {
+      setError(err.message || '修改失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="panel">
+      <div className="panel-head">
+        <div>
+          <h2>安全设置</h2>
+          <p>修改当前账号密码</p>
+        </div>
+      </div>
+      <form className="key-form" onSubmit={submit}>
+        <label className="field">
+          <span>当前密码</span>
+          <input
+            type="password"
+            value={oldPassword}
+            onChange={(e) => setOldPassword(e.target.value)}
+            placeholder="输入当前密码"
+            autoComplete="current-password"
+          />
+        </label>
+        <label className="field">
+          <span>新密码</span>
+          <input
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="至少 6 位"
+            autoComplete="new-password"
+          />
+        </label>
+        <button className="btn btn-primary" disabled={busy}>
+          {busy ? '保存中...' : '修改密码'}
+        </button>
+      </form>
+      {message && <div className="form-success">{message}</div>}
+      {error && <div className="form-error">{error}</div>}
+    </div>
+  );
+}
+
+function StatCard({ label, value, hint }: { label: string; value: string; hint: string }) {
+  return (
+    <div className="stat-card">
+      <div className="stat-label">{label}</div>
+      <div className="stat-value">{value}</div>
+      <div className="stat-hint">{hint}</div>
+    </div>
+  );
+}
+
+function WalletPage({
+  me,
+  onRefresh,
+  notify,
+}: {
+  me: Me;
+  onRefresh: () => Promise<void>;
+  notify: (msg: string) => void;
+}) {
+  const [balance, setBalance] = useState(me.wallet.balance);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [orders, setOrders] = useState<PaymentOrder[]>([]);
+  const [amount, setAmount] = useState(10);
+  const [method, setMethod] = useState<'alipay' | 'wechat'>('alipay');
+  const [order, setOrder] = useState<PaymentOrder | null>(null);
+  const [payerNote, setPayerNote] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    const [wallet, paymentOrders] = await Promise.all([
+      api<{ balance: number; transactions: Transaction[] }>('/api/wallet'),
+      api<{ orders: PaymentOrder[] }>('/api/payment/orders'),
+    ]);
+    setBalance(wallet.balance);
+    setTransactions(wallet.transactions || []);
+    setOrders(paymentOrders.orders || []);
+  };
+
+  useEffect(() => {
+    load().catch(() => {});
+  }, []);
+
+  const createOrder = async () => {
+    setBusy(true);
+    try {
+      const data = await api<{ order: PaymentOrder }>('/api/payment/orders', {
+        method: 'POST',
+        body: JSON.stringify({ amount, method }),
+      });
+      setOrder(data.order);
+      setPayerNote('');
+      await load();
+      notify(`订单 #${data.order.id} 已创建，请扫码支付`);
+    } catch (err: any) {
+      notify(err.message || '创建订单失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitProof = async () => {
+    if (!order) return;
+    setBusy(true);
+    try {
+      await api(`/api/payment/orders/${order.id}/submit`, {
+        method: 'POST',
+        body: JSON.stringify({ payerNote }),
+      });
+      await load();
+      setOrder((prev) => (prev ? { ...prev, status: 'submitted', payer_note: payerNote } : prev));
+      notify('已提交付款凭证，等待管理员确认');
+    } catch (err: any) {
+      notify(err.message || '提交失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!order || order.status === 'paid') return;
+    const timer = window.setInterval(async () => {
+      try {
+        const data = await api<{ orders: PaymentOrder[] }>('/api/payment/orders');
+        const orders = data.orders || [];
+        setOrders(orders);
+        const latest = orders.find((o) => o.id === order.id);
+        if (!latest) return;
+        setOrder(latest);
+        if (latest.status === 'paid') {
+          await load();
+          await onRefresh();
+          notify('充值已自动到账');
+        }
+      } catch {
+        // ignore polling errors
+      }
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [order?.id, order?.status]);
+
+  return (
+    <div className="page-stack">
+      <div className="wallet-hero">
+        <div>
+          <div className="eyebrow">WALLET</div>
+          <h1>账户余额</h1>
+          <div className="wallet-amount">{formatCredits(balance)}</div>
+          <div className="muted">100 平台币 = 1 元，余额可用于调用平台模型。</div>
+        </div>
+        <div className="wallet-actions">
+          <div className="muted small">真实收款：扫码支付后由管理员确认到账</div>
+          <div className="recharge-row">
+            {[10, 50, 100].map((value) => (
+              <button
+                key={value}
+                className={`btn ${amount === value ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setAmount(value)}
+              >
+                {value} 元
+              </button>
+            ))}
+          </div>
+          <div className="recharge-row">
+            <button
+              className={`btn ${method === 'alipay' ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => setMethod('alipay')}
+            >
+              支付宝
+            </button>
+            <button
+              className={`btn ${method === 'wechat' ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => setMethod('wechat')}
+            >
+              微信
+            </button>
+            <button className="btn btn-primary" disabled={busy} onClick={createOrder}>
+              创建充值订单
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {order && (
+        <div className="panel payment-panel">
+          <div className="panel-head">
+            <div>
+              <h2>订单 #{order.id} · {order.pay_amount || order.amount} 元</h2>
+              <p>请使用{order.method === 'alipay' ? '支付宝' : '微信'}扫码支付，务必输入精确金额</p>
+            </div>
+            <span className={`badge ${order.status === 'paid' ? 'badge-green' : 'badge-blue'}`}>
+              {orderStatusText(order.status)}
+            </span>
+          </div>
+          <div className="payment-body">
+            <img
+              className="payment-qr"
+              src={`/api/payment/qr/${order.method}?order=${order.id}`}
+              alt={order.method === 'alipay' ? '支付宝收款码' : '微信收款码'}
+            />
+            <div className="payment-info">
+              <p>支付金额：<strong>{order.pay_amount || order.amount} 元</strong></p>
+              <p>到账平台币：<strong>{order.credits} 平台币</strong></p>
+              <p className="muted">
+                请务必输入精确金额，多一分少一分都不会自动匹配。付款后系统会自动到账，无需管理员确认。
+              </p>
+              <label className="field">
+                <span>付款备注 / 转账单号</span>
+                <input
+                  value={payerNote}
+                  onChange={(e) => setPayerNote(e.target.value)}
+                  placeholder={`例如：订单 #${order.id}，尾号 1234`}
+                />
+              </label>
+              <button
+                className="btn btn-primary"
+                disabled={busy || order.status !== 'pending'}
+                onClick={submitProof}
+              >
+                {order.status === 'pending' ? '我已支付，提交凭证' : '已提交，等待确认'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>资金流水</h2>
+            <p>最近 50 条充值和消费记录</p>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>类型</th>
+                <th>金额</th>
+                <th>余额</th>
+                <th>备注</th>
+              </tr>
+            </thead>
+            <tbody>
+              {transactions.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="empty-cell">
+                    暂无流水
+                  </td>
+                </tr>
+              )}
+              {transactions.map((tx) => (
+                <tr key={tx.id}>
+                  <td>{formatTime(tx.created_at)}</td>
+                  <td>
+                    <span className={`badge ${tx.amount >= 0 ? 'badge-green' : 'badge-blue'}`}>
+                      {tx.type === 'recharge' ? '充值' : tx.type === 'consume' ? '消费' : '调整'}
+                    </span>
+                  </td>
+                  <td className={tx.amount >= 0 ? 'text-green' : 'text-red'}>
+                    {tx.amount >= 0 ? '+' : ''}
+                    {tx.amount} 平台币
+                  </td>
+                  <td>{tx.balance_after} 平台币</td>
+                  <td className="muted">{tx.note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>充值订单</h2>
+            <p>最近 50 条充值订单，管理员确认后到账</p>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>订单号</th>
+                <th>金额</th>
+                <th>方式</th>
+                <th>状态</th>
+                <th>付款备注</th>
+                <th>创建时间</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {orders.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="empty-cell">
+                    暂无充值订单
+                  </td>
+                </tr>
+              )}
+              {orders.map((o) => (
+                <tr key={o.id}>
+                  <td>#{o.id}</td>
+                  <td>{o.pay_amount || o.amount} 元</td>
+                  <td>{o.method === 'alipay' ? '支付宝' : '微信'}</td>
+                  <td>
+                    <span className={`badge ${o.status === 'paid' ? 'badge-green' : 'badge-blue'}`}>
+                      {orderStatusText(o.status)}
+                    </span>
+                  </td>
+                  <td className="muted">{o.payer_note || '-'}</td>
+                  <td>{formatTime(o.created_at)}</td>
+                  <td>
+                    {o.status === 'pending' && (
+                      <button className="btn btn-ghost btn-small" onClick={() => setOrder(o)}>
+                        继续支付
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function orderStatusText(status: string) {
+  return (
+    {
+      pending: '待支付',
+      submitted: '待确认',
+      paid: '已到账',
+      rejected: '已拒绝',
+    }[status] || status
+  );
+}
+
+function ModelsPage({ models, onNavigate }: { models: Model[]; onNavigate: (p: string) => void }) {
+  const [query, setQuery] = useState('');
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return models;
+    return models.filter((m) =>
+      `${m.model} ${m.display_name} ${m.provider} ${m.description}`.toLowerCase().includes(q)
+    );
+  }, [models, query]);
+
+  return (
+    <div className="page-stack">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">MODELS</div>
+          <h1>模型广场</h1>
+          <p>当前可用模型与计费价格。共 {models.length} 个模型，可按名称搜索。</p>
+        </div>
+        <button className="btn btn-primary" onClick={() => onNavigate('playground')}>
+          去 Playground
+        </button>
+      </div>
+      <div className="model-search">
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="搜索模型名称、ID 或厂商..."
+        />
+        <span className="muted small">匹配 {filtered.length} 个</span>
+      </div>
+      <div className="model-grid">
+        {filtered.map((m) => (
+          <div className="model-card" key={m.id}>
+            <div className="model-card-head">
+              <div className="model-logo">{m.provider.slice(0, 2).toUpperCase()}</div>
+              <span className="badge badge-green">可用</span>
+            </div>
+            <h2>{m.display_name}</h2>
+            <div className="model-id">{m.model}</div>
+            <p className="muted">{m.description}</p>
+            <div className="price-grid">
+              <div>
+                <span>输入</span>
+                <strong>{formatPrice(m.input_price)}</strong>
+              </div>
+              <div>
+                <span>输出</span>
+                <strong>{formatPrice(m.output_price)}</strong>
+              </div>
+            </div>
+            <div className="model-cache">
+              缓存命中输入：{formatPrice(m.cache_hit_price)}
+            </div>
+            <button className="btn btn-ghost btn-block" onClick={() => onNavigate('playground')}>
+              使用该模型
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function KeysPage({ notify }: { notify: (msg: string) => void }) {
+  const [keys, setKeys] = useState<KeyRow[]>([]);
+  const [name, setName] = useState('default');
+  const [quota, setQuota] = useState('0');
+  const [newKey, setNewKey] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    const data = await api<{ keys: KeyRow[] }>('/api/keys');
+    setKeys(data.keys || []);
+  };
+
+  useEffect(() => {
+    load().catch(() => {});
+  }, []);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setNewKey('');
+    try {
+      const data = await api<{ key: { key: string } }>('/api/keys', {
+        method: 'POST',
+        body: JSON.stringify({ name, quota: Number(quota) || 0, models: '' }),
+      });
+      setNewKey(data.key.key);
+      setName('default');
+      setQuota('0');
+      await load();
+    } catch (err: any) {
+      notify(err.message || '创建失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (id: number) => {
+    try {
+      await api(`/api/keys/${id}`, { method: 'DELETE' });
+      await load();
+      notify('API Key 已删除');
+    } catch (err: any) {
+      notify(err.message || '删除失败');
+    }
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(newKey);
+      notify('已复制到剪贴板');
+    } catch {
+      notify('复制失败，请手动选择');
+    }
+  };
+
+  return (
+    <div className="page-stack">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">API KEYS</div>
+          <h1>API Key 管理</h1>
+          <p>平台 Key 只展示一次，请妥善保存。Key 可用于调用 /v1 接口。</p>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>创建 API Key</h2>
+            <p>额度填 0 表示不限额度，仍受账户余额限制。</p>
+          </div>
+        </div>
+        <form className="key-form" onSubmit={create}>
+          <label className="field">
+            <span>名称</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：我的应用" />
+          </label>
+          <label className="field">
+            <span>额度（平台币）</span>
+            <input
+              type="number"
+              min={0}
+              value={quota}
+              onChange={(e) => setQuota(e.target.value)}
+              placeholder="0 = 不限"
+            />
+          </label>
+          <button className="btn btn-primary" disabled={busy}>
+            {busy ? '创建中...' : '创建 Key'}
+          </button>
+        </form>
+        {newKey && (
+          <div className="new-key-box">
+            <div className="new-key-head">
+              <strong>新 Key 已创建，仅显示一次</strong>
+              <button className="btn btn-ghost btn-small" onClick={copy}>
+                复制
+              </button>
+            </div>
+            <code>{newKey}</code>
+          </div>
+        )}
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>已有 Key</h2>
+            <p>共 {keys.length} 个</p>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>名称</th>
+                <th>Key 前缀</th>
+                <th>已用 / 额度</th>
+                <th>创建时间</th>
+                <th>最近使用</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {keys.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="empty-cell">
+                    还没有 API Key
+                  </td>
+                </tr>
+              )}
+              {keys.map((k) => (
+                <tr key={k.id}>
+                  <td>{k.name}</td>
+                  <td>
+                    <code>{k.key_prefix}...</code>
+                  </td>
+                  <td>
+                    {k.used_quota} / {k.quota > 0 ? k.quota : '不限'}
+                  </td>
+                  <td>{formatTime(k.created_at)}</td>
+                  <td>{formatTime(k.last_used_at)}</td>
+                  <td>
+                    <button className="btn btn-danger btn-small" onClick={() => remove(k.id)}>
+                      删除
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PlaygroundPage({
+  models,
+  onRefresh,
+}: {
+  models: Model[];
+  onRefresh: () => Promise<void>;
+}) {
+  const [model, setModel] = useState(models[0]?.model || 'deepseek-flash');
+  const [prompt, setPrompt] = useState('用三句话介绍一下你自己。');
+  const [answer, setAnswer] = useState('');
+  const [meta, setMeta] = useState<any>(null);
+  const [cost, setCost] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!models.some((m) => m.model === model) && models[0]) setModel(models[0].model);
+  }, [models, model]);
+
+  const send = async () => {
+    if (!prompt.trim()) return;
+    setBusy(true);
+    setAnswer('');
+    setMeta(null);
+    setCost(null);
+    setError('');
+    try {
+      const res = await fetch('/api/playground/chat', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: prompt }],
+          stream: false,
+        }),
+      });
+      const text = await res.text();
+      let data: any = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = { message: text };
+      }
+      if (!res.ok) throw new Error(data.message || `请求失败 (${res.status})`);
+      const message = data.choices?.[0]?.message || {};
+      const content = message.content || message.reasoning_content || JSON.stringify(data);
+      setAnswer(content);
+      setMeta(data.usage || null);
+      setCost(res.headers.get('X-Platform-Cost-Credits'));
+      await onRefresh();
+    } catch (err: any) {
+      setError(err.message || '调用失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="page-stack">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">PLAYGROUND</div>
+          <h1>在线测试</h1>
+          <p>通过平台后端调用 DeepSeek，结果和扣费会记录到你的账户。</p>
+        </div>
+      </div>
+
+      <div className="panel chat-panel">
+        <div className="chat-toolbar">
+          <label className="field field-inline">
+            <span>模型</span>
+            <select value={model} onChange={(e) => setModel(e.target.value)}>
+              {models.map((m) => (
+                <option key={m.model} value={m.model}>
+                  {m.display_name} ({m.model})
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="btn btn-primary" disabled={busy} onClick={send}>
+            {busy ? '生成中...' : '发送'}
+          </button>
+        </div>
+        <textarea
+          className="chat-input"
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          placeholder="输入要发送的内容..."
+          rows={5}
+        />
+        {error && <div className="form-error">{error}</div>}
+        {answer && (
+          <div className="chat-response">
+            <div className="response-head">
+              <strong>模型回复</strong>
+              {meta && (
+                <span className="muted small">
+                  prompt {meta.prompt_tokens ?? '-'} / completion {meta.completion_tokens ?? '-'} / 扣费{' '}
+                  {cost ? `${cost} 平台币` : '-'}
+                </span>
+              )}
+            </div>
+            <div className="response-body">{answer}</div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function UsagePage() {
+  const [logs, setLogs] = useState<UsageLog[]>([]);
+
+  useEffect(() => {
+    api<{ logs: UsageLog[] }>('/api/usage')
+      .then((data) => setLogs(data.logs || []))
+      .catch(() => {});
+  }, []);
+
+  return (
+    <div className="page-stack">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">USAGE</div>
+          <h1>用量日志</h1>
+          <p>记录每次模型调用的 token 与扣费。</p>
+        </div>
+      </div>
+      <div className="panel">
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>模型</th>
+                <th>输入 Token</th>
+                <th>输出 Token</th>
+                <th>总 Token</th>
+                <th>扣费</th>
+                <th>上游成本</th>
+                <th>状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              {logs.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="empty-cell">
+                    暂无调用记录
+                  </td>
+                </tr>
+              )}
+              {logs.map((log) => (
+                <tr key={log.id}>
+                  <td>{formatTime(log.created_at)}</td>
+                  <td>
+                    <code>{log.model}</code>
+                  </td>
+                  <td>{log.prompt_tokens}</td>
+                  <td>{log.completion_tokens}</td>
+                  <td>{log.total_tokens}</td>
+                  <td>{log.cost} 平台币</td>
+                  <td>{log.provider_cost} 平台币</td>
+                  <td>
+                    <span className="badge badge-green">{log.status}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AdminPage({
+  notify,
+  onModelsChange,
+}: {
+  notify: (msg: string) => void;
+  onModelsChange: () => Promise<void>;
+}) {
+  const [users, setUsers] = useState<any[]>([]);
+  const [stats, setStats] = useState<any>(null);
+  const [models, setModels] = useState<Model[]>([]);
+  const [paymentOrders, setPaymentOrders] = useState<PaymentOrder[]>([]);
+  const [adjust, setAdjust] = useState<Record<number, string>>({});
+
+  const load = async () => {
+    const [u, s, p] = await Promise.all([
+      api<{ users: any[] }>('/api/admin/users'),
+      api<{ stats: any; models: Model[] }>('/api/admin/stats'),
+      api<{ orders: PaymentOrder[] }>('/api/admin/payment/orders'),
+    ]);
+    setUsers(u.users || []);
+    setStats(s.stats);
+    setModels(s.models || []);
+    setPaymentOrders(p.orders || []);
+  };
+
+  useEffect(() => {
+    load().catch(() => {});
+  }, []);
+
+  const adjustBalance = async (userId: number) => {
+    const amount = Number(adjust[userId]);
+    if (!amount) return;
+    try {
+      await api(`/api/admin/users/${userId}/balance`, {
+        method: 'POST',
+        body: JSON.stringify({ amount, note: '管理后台调整' }),
+      });
+      setAdjust((prev) => ({ ...prev, [userId]: '' }));
+      await load();
+      notify('余额已调整');
+    } catch (err: any) {
+      notify(err.message || '调整失败');
+    }
+  };
+
+  const confirmOrder = async (id: number) => {
+    try {
+      await api(`/api/admin/payment/orders/${id}/confirm`, { method: 'POST' });
+      await load();
+      notify(`订单 #${id} 已确认到账`);
+    } catch (err: any) {
+      notify(err.message || '确认失败');
+    }
+  };
+
+  const rejectOrder = async (id: number) => {
+    try {
+      await api(`/api/admin/payment/orders/${id}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: '管理员拒绝' }),
+      });
+      await load();
+      notify(`订单 #${id} 已拒绝`);
+    } catch (err: any) {
+      notify(err.message || '拒绝失败');
+    }
+  };
+
+  const saveModel = async (m: Model, input: string, output: string, cacheHit: string) => {
+    try {
+      await api(`/api/admin/models/${m.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          input_price: Number(input),
+          output_price: Number(output),
+          cache_hit_price: Number(cacheHit),
+          enabled: true,
+        }),
+      });
+      await load();
+      await onModelsChange();
+      notify('模型价格已保存');
+    } catch (err: any) {
+      notify(err.message || '保存失败');
+    }
+  };
+
+  return (
+    <div className="page-stack">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">ADMIN</div>
+          <h1>管理后台</h1>
+          <p>用户余额、平台统计和模型价格。</p>
+        </div>
+      </div>
+
+      {stats && (
+        <div className="stat-grid">
+          <StatCard label="用户数" value={String(stats.users)} hint="含管理员" />
+          <StatCard label="平台总余额" value={formatCredits(stats.balance)} hint="所有用户" />
+          <StatCard label="总请求数" value={String(stats.requests)} hint="累计调用" />
+          <StatCard label="总扣费" value={`${stats.cost} 平台币`} hint="用户付费" />
+          <StatCard label="上游成本" value={`${stats.providerCost ?? 0} 平台币`} hint="官方/渠道成本" />
+          <StatCard
+            label="毛利润"
+            value={`${stats.profit ?? 0} 平台币`}
+            hint="总扣费 - 上游成本"
+          />
+        </div>
+      )}
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>充值订单审核</h2>
+            <p>用户扫码付款并提交凭证后，在这里确认到账或拒绝</p>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>订单号</th>
+                <th>用户</th>
+                <th>金额</th>
+                <th>方式</th>
+                <th>付款备注</th>
+                <th>状态</th>
+                <th>时间</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paymentOrders.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="empty-cell">
+                    暂无待处理订单
+                  </td>
+                </tr>
+              )}
+              {paymentOrders.map((o) => (
+                <tr key={o.id}>
+                  <td>#{o.id}</td>
+                  <td>{o.username || o.user_id}</td>
+                  <td>{o.pay_amount || o.amount} 元</td>
+                  <td>{o.method === 'alipay' ? '支付宝' : '微信'}</td>
+                  <td className="muted">{o.payer_note || '-'}</td>
+                  <td>
+                    <span className={`badge ${o.status === 'submitted' ? 'badge-blue' : 'badge'}`}>
+                      {orderStatusText(o.status)}
+                    </span>
+                  </td>
+                  <td>{formatTime(o.created_at)}</td>
+                  <td>
+                    <div className="inline-adjust">
+                      <button className="btn btn-primary btn-small" onClick={() => confirmOrder(o.id)}>
+                        确认到账
+                      </button>
+                      <button className="btn btn-danger btn-small" onClick={() => rejectOrder(o.id)}>
+                        拒绝
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>用户列表</h2>
+            <p>可手动调整用户余额</p>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>用户名</th>
+                <th>角色</th>
+                <th>余额</th>
+                <th>调整余额</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id}>
+                  <td>{u.id}</td>
+                  <td>{u.username}</td>
+                  <td>{u.role === 'admin' ? '管理员' : '普通用户'}</td>
+                  <td>{formatCredits(u.balance || 0)}</td>
+                  <td>
+                    <div className="inline-adjust">
+                      <input
+                        type="number"
+                        placeholder="平台币，可负"
+                        value={adjust[u.id] || ''}
+                        onChange={(e) => setAdjust((prev) => ({ ...prev, [u.id]: e.target.value }))}
+                      />
+                      <button className="btn btn-ghost btn-small" onClick={() => adjustBalance(u.id)}>
+                        调整
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>模型价格</h2>
+            <p>单位：元 / 百万 tokens</p>
+          </div>
+        </div>
+        <div className="model-price-list">
+          {models.map((m) => (
+            <ModelPriceRow key={m.id} model={m} onSave={saveModel} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ModelPriceRow({
+  model,
+  onSave,
+}: {
+  model: Model;
+  onSave: (m: Model, input: string, output: string, cacheHit: string) => Promise<void>;
+}) {
+  const [input, setInput] = useState(String(model.input_price));
+  const [output, setOutput] = useState(String(model.output_price));
+  const [cacheHit, setCacheHit] = useState(String(model.cache_hit_price));
+  useEffect(() => {
+    setInput(String(model.input_price));
+    setOutput(String(model.output_price));
+    setCacheHit(String(model.cache_hit_price));
+  }, [model.input_price, model.output_price, model.cache_hit_price]);
+  return (
+    <div className="model-price-row">
+      <div>
+        <strong>{model.display_name}</strong>
+        <div className="muted small">{model.model}</div>
+      </div>
+      <label className="field field-inline">
+        <span>输入</span>
+        <input value={input} onChange={(e) => setInput(e.target.value)} />
+      </label>
+      <label className="field field-inline">
+        <span>输出</span>
+        <input value={output} onChange={(e) => setOutput(e.target.value)} />
+      </label>
+      <label className="field field-inline">
+        <span>缓存命中</span>
+        <input value={cacheHit} onChange={(e) => setCacheHit(e.target.value)} />
+      </label>
+      <button
+        className="btn btn-ghost btn-small"
+        onClick={() => onSave(model, input, output, cacheHit)}
+      >
+        保存
+      </button>
+    </div>
+  );
+}

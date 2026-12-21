@@ -1,0 +1,100 @@
+# AI 集合平台原型（Flu API 风格）
+
+自用 AI API 集合平台 MVP：用户、钱包、模拟充值、API Key、模型广场、Playground、用量日志、管理后台。底层由 One API 负责转发 DeepSeek。
+
+## 已实现
+
+- 用户注册 / 登录 / 退出
+- 钱包余额、模拟充值、资金流水
+- API Key 创建、删除、额度、用量统计
+- 模型广场（DeepSeek V4.1 Flash / V4 Pro）
+- Playground 在线测试
+- OpenAI 兼容接口：`POST /v1/chat/completions`、`GET /v1/models`
+- 用量日志与扣费
+- 管理后台：用户余额调整、统计、模型价格
+
+## 启动
+
+1. 先确保 One API 已启动：桌面「One API 中转站」快捷方式，监听 `127.0.0.1:3000`。
+2. 双击桌面「AI 集合平台」快捷方式，或 `start-platform.bat`。
+3. 浏览器打开：`http://127.0.0.1:8787`
+4. 默认管理员：`admin / admin123456`（首次登录后请修改）。
+
+## 客户端调用
+
+- Base URL：`http://127.0.0.1:8787/v1`
+- API Key：在平台「API Key」页面创建
+- 模型：`deepseek-flash`、`deepseek-v4-pro`
+
+```bash
+curl http://127.0.0.1:8787/v1/chat/completions \
+  -H "Authorization: Bearer sk-平台Key" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"deepseek-flash","messages":[{"role":"user","content":"你好"}]}'
+```
+
+## 计费规则
+
+- 100 平台币 = 1 元
+- 模型价格单位：元 / 百万 tokens，可在管理后台修改
+- 调用成功后按上游返回的 usage 扣费
+- 流式调用会解析 usage；没有 usage 时按字符数估算
+
+## 技术栈
+
+- 后端：Node.js 24 + Express + `node:sqlite`
+- 前端：React 18 + Vite + TypeScript
+- 网关：One API v0.6.10 + DeepSeek
+- 数据：`server/data/platform.db`（SQLite）
+
+## 目录
+
+```text
+ai-platform/
+  server/
+    index.js      后端 API 与转发
+    db.js         SQLite 表与数据操作
+    auth.js       密码哈希、会话、API Key 哈希
+    config.js     端口、One API 地址、令牌路径
+  web/
+    src/App.tsx   前端页面
+    src/styles.css
+  start-platform.bat
+```
+
+## 开发
+
+```powershell
+# 后端
+cd D:\dsh\ai-platform
+npm install
+npm start
+
+# 前端开发模式
+cd D:\dsh\ai-platform\web
+npm install
+npm run dev
+```
+
+前端开发服务器 `http://127.0.0.1:5173`，代理 `/api` 和 `/v1` 到 `8787`。
+
+## 重置数据
+
+停止平台后删除 `server/data/platform.db`，再次启动会自动建表并创建默认管理员。
+
+## AIHubMix 全量模型
+
+- 模型源：`https://aihubmix.com/api/v1/models`
+- 已导入：608 个 chat-compatible 活跃 LLM 模型 + `deepseek-flash` / `deepseek-v4-pro` 别名
+- 因为 AIHubMix 账户余额不足，当前只启用 2 个官方 DeepSeek 模型，其余模型在数据库里处于禁用状态
+- AIHubMix 充值后，双击 `activate-aihubmix.bat`，会自动导入最新模型价格并启用 One API 的 AIHubMix 渠道和全部模型
+- 定价策略：AIHubMix 模型按基础成本价（不依赖限时优惠）+ 35% 服务费，限时优惠期间多出的折扣作为额外利润；DeepSeek 官方上游维持按官方均价 + 20% 服务费
+- 其余非 chat 接口的模型（Responses/Claude/Gemini 专用接口）以及图片/视频/TTS 模型暂未接入，因为当前平台只支持 Chat Completions 计费
+- SEO：已加入 title/description/keywords、robots.txt、sitemap.xml 和静态兜底内容；要真正被搜索引擎收录，还需要公网域名 + 公网服务器 + HTTPS，并到百度/Google/Bing 提交站点
+
+## 注意
+
+- 这是原型：模拟充值、不接真实支付、不包含发票/备案/生成式 AI 合规。
+- 平台后端只监听 `127.0.0.1:8787`；One API 默认监听所有网卡，注意本机防火墙。
+- One API 上游令牌路径：`D:\dsh\api-relay\API_TOKEN.txt`，可在 `server/config.js` 修改。
+- 不要将 `server/data/platform.db`、API Key、管理员密码上传到公开仓库。
