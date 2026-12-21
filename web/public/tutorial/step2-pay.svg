@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07111f"/><stop offset="1" stop-color="#0f172a"/></linearGradient>
+  </defs>
+  <rect width="1200" height="720" rx="28" fill="url(#bg)"/>
+  <circle cx="980" cy="90" r="240" fill="#22c55e" opacity="0.07"/>
+  <rect x="48" y="42" width="1104" height="64" rx="18" fill="#0b1628" stroke="#23314d"/>
+  <text x="84" y="82" fill="#e2e8f0" font-size="22" font-weight="700" font-family="Arial, 'Microsoft YaHei', sans-serif">ik API · 支付订单</text>
+  <text x="1080" y="82" text-anchor="end" fill="#86efac" font-size="18" font-family="Arial, 'Microsoft YaHei', sans-serif">步骤 2</text>
+  <rect x="48" y="132" width="1104" height="540" rx="24" fill="#0b1628" stroke="#23314d"/>
+  <text x="84" y="188" fill="#f8fafc" font-size="30" font-weight="700" font-family="Arial, 'Microsoft YaHei', sans-serif">订单 #12 · 10.01 元</text>
+  <text x="84" y="224" fill="#94a3b8" font-size="18" font-family="Arial, 'Microsoft YaHei', sans-serif">请使用微信扫码支付，务必输入精确金额</text>
+  <rect x="84" y="270" width="300" height="300" rx="22" fill="#ffffff"/>
+  <g transform="translate(118,304)" fill="#0f172a">
+    <rect x="0" y="0" width="60" height="60" rx="6"/><rect x="76" y="0" width="60" height="60" rx="6"/><rect x="152" y="0" width="60" height="60" rx="6"/>
+    <rect x="0" y="76" width="60" height="60" rx="6"/><rect x="152" y="76" width="60" height="60" rx="6"/>
+    <rect x="0" y="152" width="60" height="60" rx="6"/><rect x="76" y="152" width="60" height="60" rx="6"/><rect x="152" y="152" width="60" height="60" rx="6"/>
+    <rect x="60" y="60" width="20" height="20" fill="#94a3b8"/><rect x="100" y="70" width="20" height="20" fill="#94a3b8"/><rect x="130" y="100" width="20" height="20" fill="#94a3b8"/><rect x="80" y="110" width="20" height="20" fill="#94a3b8"/><rect x="110" y="130" width="20" height="20" fill="#94a3b8"/><rect x="60" y="130" width="20" height="20" fill="#94a3b8"/><rect x="100" y="40" width="20" height="20" fill="#94a3b8"/><rect x="40" y="100" width="20" height="20" fill="#94a3b8"/>
+  </g>
+  <text x="444" y="320" fill="#94a3b8" font-size="18" font-family="Arial, 'Microsoft YaHei', sans-serif">支付金额</text>
+  <text x="444" y="378" fill="#f8fafc" font-size="46" font-weight="800" font-family="Arial, 'Microsoft YaHei', sans-serif">¥10.01</text>
+  <text x="444" y="426" fill="#94a3b8" font-size="18" font-family="Arial, 'Microsoft YaHei', sans-serif">到账金额：¥10.00</text>
+  <text x="444" y="470" fill="#fbbf24" font-size="18" font-family="Arial, 'Microsoft YaHei', sans-serif">必须按精确金额付款，多一分少一分都不会匹配。</text>
+  <rect x="444" y="510" width="300" height="48" rx="12" fill="#0f1c33" stroke="#334155"/>
+  <text x="466" y="541" fill="#94a3b8" font-size="17" font-family="Arial, 'Microsoft YaHei', sans-serif">付款备注 / 转账单号</text>
+  <rect x="444" y="576" width="220" height="46" rx="12" fill="#0ea5e9"/>
+  <text x="554" y="607" text-anchor="middle" fill="#04111f" font-size="17" font-weight="700" font-family="Arial, 'Microsoft YaHei', sans-serif">我已支付，提交凭证</text>
+</svg>

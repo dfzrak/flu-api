@@ -1,5 +1,5 @@
 @echo off
-title AI Platform (Flu API)
+title ik API
 cd /d D:\dsh\ai-platform
 if not exist "web\dist\index.html" (
   echo Frontend build not found, building...

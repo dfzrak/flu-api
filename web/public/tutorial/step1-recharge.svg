@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07111f"/><stop offset="1" stop-color="#0f172a"/></linearGradient>
+    <linearGradient id="glow" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#38bdf8"/><stop offset="1" stop-color="#818cf8"/></linearGradient>
+  </defs>
+  <rect width="1200" height="720" rx="28" fill="url(#bg)"/>
+  <circle cx="1020" cy="80" r="240" fill="#38bdf8" opacity="0.08"/>
+  <rect x="48" y="42" width="1104" height="64" rx="18" fill="#0b1628" stroke="#23314d"/>
+  <rect x="70" y="58" width="34" height="34" rx="10" fill="url(#glow)"/>
+  <text x="118" y="82" fill="#e2e8f0" font-size="22" font-weight="700" font-family="Arial, 'Microsoft YaHei', sans-serif">ik API · 钱包充值</text>
+  <text x="1080" y="82" text-anchor="end" fill="#7dd3fc" font-size="18" font-family="Arial, 'Microsoft YaHei', sans-serif">步骤 1</text>
+  <rect x="48" y="132" width="1104" height="250" rx="24" fill="#0b1628" stroke="#23314d"/>
+  <text x="84" y="176" fill="#94a3b8" font-size="16" font-family="Arial, 'Microsoft YaHei', sans-serif">WALLET</text>
+  <text x="84" y="220" fill="#f8fafc" font-size="32" font-weight="700" font-family="Arial, 'Microsoft YaHei', sans-serif">账户余额</text>
+  <text x="84" y="292" fill="#f8fafc" font-size="52" font-weight="800" font-family="Arial, 'Microsoft YaHei', sans-serif">¥0.00</text>
+  <text x="84" y="330" fill="#94a3b8" font-size="18" font-family="Arial, 'Microsoft YaHei', sans-serif">余额以人民币显示，可直接查看实际可用金额。</text>
+  <rect x="600" y="168" width="500" height="180" rx="18" fill="#0f1c33" stroke="#23314d"/>
+  <text x="628" y="204" fill="#cbd5e1" font-size="18" font-family="Arial, 'Microsoft YaHei', sans-serif">选择充值金额</text>
+  <g font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="18" fill="#e2e8f0">
+    <rect x="628" y="222" width="110" height="42" rx="12" fill="#1d4ed8"/><text x="675" y="249" text-anchor="middle">10 元</text>
+    <rect x="750" y="222" width="110" height="42" rx="12" fill="#16243c" stroke="#334155"/><text x="805" y="249" text-anchor="middle">50 元</text>
+    <rect x="872" y="222" width="110" height="42" rx="12" fill="#16243c" stroke="#334155"/><text x="927" y="249" text-anchor="middle">100 元</text>
+    <rect x="628" y="280" width="150" height="42" rx="12" fill="#16243c" stroke="#334155"/><text x="703" y="307" text-anchor="middle">支付宝</text>
+    <rect x="794" y="280" width="150" height="42" rx="12" fill="#16243c" stroke="#334155"/><text x="869" y="307" text-anchor="middle">微信</text>
+    <rect x="960" y="280" width="130" height="42" rx="12" fill="#0ea5e9"/><text x="1025" y="307" text-anchor="middle" fill="#04111f" font-weight="700">创建订单</text>
+  </g>
+  <rect x="48" y="410" width="1104" height="268" rx="24" fill="#0b1628" stroke="#23314d"/>
+  <text x="84" y="454" fill="#f8fafc" font-size="24" font-weight="700" font-family="Arial, 'Microsoft YaHei', sans-serif">充值订单</text>
+  <text x="84" y="490" fill="#94a3b8" font-size="17" font-family="Arial, 'Microsoft YaHei', sans-serif">创建订单后，按页面显示的精确金额付款；管理员确认或自动到账后，余额会增加。</text>
+  <rect x="84" y="522" width="1032" height="56" rx="12" fill="#0f1c33"/>
+  <text x="110" y="557" fill="#cbd5e1" font-size="17" font-family="Arial, 'Microsoft YaHei', sans-serif">#12</text>
+  <text x="200" y="557" fill="#cbd5e1" font-size="17" font-family="Arial, 'Microsoft YaHei', sans-serif">10.01 元</text>
+  <text x="360" y="557" fill="#cbd5e1" font-size="17" font-family="Arial, 'Microsoft YaHei', sans-serif">微信</text>
+  <rect x="510" y="532" width="110" height="34" rx="17" fill="#1d4ed8"/>
+  <text x="565" y="555" text-anchor="middle" fill="#dbeafe" font-size="15" font-family="Arial, 'Microsoft YaHei', sans-serif">待确认</text>
+  <text x="1080" y="557" text-anchor="end" fill="#7dd3fc" font-size="17" font-family="Arial, 'Microsoft YaHei', sans-serif">余额到账后即可调用</text>
+</svg>

@@ -80,14 +80,25 @@ type PaymentOrder = {
 };
 
 async function api<T = any>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(path, {
-    credentials: 'include',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
-  });
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 20000);
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      credentials: 'include',
+      ...options,
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options.headers || {}),
+      },
+    });
+  } catch (err: any) {
+    if (err?.name === 'AbortError') throw new Error('请求超时，请刷新页面重试');
+    throw err;
+  } finally {
+    window.clearTimeout(timeout);
+  }
   const text = await res.text();
   let data: any = {};
   try {
@@ -102,7 +113,8 @@ async function api<T = any>(path: string, options: RequestInit = {}): Promise<T>
 }
 
 function formatCredits(n: number) {
-  return `${(Number(n || 0) / 100).toFixed(2)} 元`;
+  const value = Number(n || 0) / 100;
+  return `${value < 0 ? '-¥' : '¥'}${Math.abs(value).toFixed(2)}`;
 }
 
 function formatTime(ts: number | null | undefined) {
@@ -122,6 +134,7 @@ function NavIcon({ name }: { name: string }) {
     keys: '⚿',
     playground: '▶',
     usage: '≡',
+    tutorial: '?',
     admin: '⚙',
   };
   return <span className="nav-icon">{map[name] || '•'}</span>;
@@ -180,15 +193,16 @@ export default function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">F</div>
+          <div className="brand-mark">ik</div>
           <div>
-            <div className="brand-name">Flu API</div>
-            <div className="brand-sub">AI 集合平台</div>
+            <div className="brand-name">ik API</div>
+            <div className="brand-sub">AI 模型聚合平台</div>
           </div>
         </div>
         <nav className="nav">
           {[
             ['dashboard', '概览'],
+            ['tutorial', '使用教程'],
             ['wallet', '钱包'],
             ['models', '模型广场'],
             ['keys', 'API Key'],
@@ -242,6 +256,7 @@ export default function App() {
 
         <div className="content">
           {page === 'dashboard' && <Dashboard me={me} onNavigate={setPage} />}
+          {page === 'tutorial' && <TutorialPage onNavigate={setPage} />}
           {page === 'wallet' && (
             <WalletPage me={me} onRefresh={refreshMe} notify={notify} />
           )}
@@ -305,10 +320,10 @@ function AuthPage({ onAuth }: { onAuth: () => Promise<void> }) {
       <div className="auth-glow" />
       <div className="auth-card">
         <div className="brand auth-brand">
-          <div className="brand-mark">F</div>
+          <div className="brand-mark">ik</div>
           <div>
-            <div className="brand-name">Flu API</div>
-            <div className="brand-sub">AI 集合平台</div>
+            <div className="brand-name">ik API</div>
+            <div className="brand-sub">AI 模型聚合平台</div>
           </div>
         </div>
         <h1>{mode === 'login' ? '登录你的工作台' : '创建平台账号'}</h1>
@@ -391,7 +406,7 @@ function Dashboard({ me, onNavigate }: { me: Me; onNavigate: (page: string) => v
       </div>
 
       <div className="stat-grid">
-        <StatCard label="账户余额" value={formatCredits(me.wallet.balance)} hint="100 平台币 = 1 元" />
+        <StatCard label="账户余额" value={formatCredits(me.wallet.balance)} hint="实际可用余额（人民币）" />
         <StatCard label="今日请求" value={String(stats.todayRequests)} hint="最近 24 小时" />
         <StatCard label="今日消费" value={formatCredits(stats.todayCost)} hint="按 token 计费" />
         <StatCard label="累计 Token" value={stats.tokens.toLocaleString()} hint="全部调用" />
@@ -410,7 +425,7 @@ function Dashboard({ me, onNavigate }: { me: Me; onNavigate: (page: string) => v
               <span className="step-num">1</span>
               <div>
                 <strong>充值余额</strong>
-                <p>在钱包页使用模拟充值，100 平台币 = 1 元。</p>
+                <p>在钱包页充值，到账金额以人民币显示，可直接查看实际可用余额。</p>
               </div>
             </div>
             <div className="step-row">
@@ -636,7 +651,7 @@ function WalletPage({
           <div className="eyebrow">WALLET</div>
           <h1>账户余额</h1>
           <div className="wallet-amount">{formatCredits(balance)}</div>
-          <div className="muted">100 平台币 = 1 元，余额可用于调用平台模型。</div>
+          <div className="muted">余额以人民币显示，可直接用于调用平台模型。</div>
         </div>
         <div className="wallet-actions">
           <div className="muted small">真实收款：扫码支付后由管理员确认到账</div>
@@ -690,7 +705,7 @@ function WalletPage({
             />
             <div className="payment-info">
               <p>支付金额：<strong>{order.pay_amount || order.amount} 元</strong></p>
-              <p>到账平台币：<strong>{order.credits} 平台币</strong></p>
+              <p>到账金额：<strong>{formatCredits(order.credits)}</strong></p>
               <p className="muted">
                 请务必输入精确金额，多一分少一分都不会自动匹配。付款后系统会自动到账，无需管理员确认。
               </p>
@@ -750,9 +765,9 @@ function WalletPage({
                   </td>
                   <td className={tx.amount >= 0 ? 'text-green' : 'text-red'}>
                     {tx.amount >= 0 ? '+' : ''}
-                    {tx.amount} 平台币
+                    {formatCredits(tx.amount)}
                   </td>
-                  <td>{tx.balance_after} 平台币</td>
+                  <td>{formatCredits(tx.balance_after)}</td>
                   <td className="muted">{tx.note}</td>
                 </tr>
               ))}
@@ -829,6 +844,109 @@ function orderStatusText(status: string) {
   );
 }
 
+function TutorialPage({ onNavigate }: { onNavigate: (page: string) => void }) {
+  const [copied, setCopied] = useState(false);
+  const baseUrl = `${window.location.origin}/v1`;
+  const copyBase = async () => {
+    try {
+      await navigator.clipboard.writeText(baseUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const steps = [
+    {
+      title: '1. 先充值，确认余额到账',
+      image: '/tutorial/step1-recharge.svg',
+      body: '进入「钱包」，选择充值金额和支付宝/微信，创建订单。付款后如果自动监听没有到账，请提交付款凭证，由管理员在后台确认。充值成功后，钱包余额会直接显示为人民币金额。',
+    },
+    {
+      title: '2. 按订单显示的精确金额付款',
+      image: '/tutorial/step2-pay.svg',
+      body: '订单创建后，页面会显示一个精确金额，例如 10.01 元。必须按这个金额付款，多一分或少一分都可能导致订单无法自动匹配。',
+    },
+    {
+      title: '3. 创建并复制 API Key',
+      image: '/tutorial/step3-key.svg',
+      body: '进入「API Key」，填写名称并创建。Key 只显示一次，创建后立即复制保存。注意：只有账户余额大于 0 时，Key 才能成功调用模型。',
+    },
+    {
+      title: '4. 用 API Base + Key 调用模型',
+      image: '/tutorial/step4-api.svg',
+      body: '客户端使用 OpenAI 兼容格式，API Base 使用下面地址，Authorization 填 Bearer + 你的 Key，model 填模型广场中的模型 ID，例如 deepseek-flash。',
+    },
+  ];
+
+  return (
+    <div className="page-stack">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">GETTING STARTED</div>
+          <h1>使用教程</h1>
+          <p>新用户按这 4 步操作，就可以完成充值并开始调用模型。</p>
+        </div>
+        <button className="btn btn-primary" onClick={() => onNavigate('wallet')}>
+          去充值
+        </button>
+      </div>
+
+      <div className="tutorial-api-box">
+        <div>
+          <strong>API Base URL</strong>
+          <code>{baseUrl}</code>
+        </div>
+        <button className="btn btn-ghost btn-small" onClick={copyBase}>
+          {copied ? '已复制' : '复制地址'}
+        </button>
+      </div>
+
+      <div className="tutorial-steps">
+        {steps.map((step) => (
+          <div className="tutorial-step" key={step.title}>
+            <div className="tutorial-step-text">
+              <h2>{step.title}</h2>
+              <p>{step.body}</p>
+            </div>
+            <img src={step.image} alt={step.title} loading="lazy" />
+          </div>
+        ))}
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>为什么创建了 Key 还不能用？</h2>
+            <p>最常见的原因是账户余额为 0，或者余额充值还没有确认到账。</p>
+          </div>
+        </div>
+        <div className="tutorial-faq">
+          <p>调用前请确认：</p>
+          <ul>
+            <li>钱包余额大于 0，且显示为人民币金额</li>
+            <li>API Key 已经复制完整，没有多余空格</li>
+            <li>API Base 使用的是 <code>{baseUrl}</code></li>
+            <li>模型名在模型广场中存在，例如 <code>deepseek-flash</code></li>
+          </ul>
+          <div className="recharge-row">
+            <button className="btn btn-primary btn-small" onClick={() => onNavigate('wallet')}>
+              去钱包充值
+            </button>
+            <button className="btn btn-ghost btn-small" onClick={() => onNavigate('keys')}>
+              创建 API Key
+            </button>
+            <button className="btn btn-ghost btn-small" onClick={() => onNavigate('playground')}>
+              去 Playground 测试
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ModelsPage({ models, onNavigate }: { models: Model[]; onNavigate: (p: string) => void }) {
   const [query, setQuery] = useState('');
   const filtered = useMemo(() => {
@@ -898,6 +1016,18 @@ function KeysPage({ notify }: { notify: (msg: string) => void }) {
   const [quota, setQuota] = useState('0');
   const [newKey, setNewKey] = useState('');
   const [busy, setBusy] = useState(false);
+  const [baseCopied, setBaseCopied] = useState(false);
+  const baseUrl = `${window.location.origin}/v1`;
+
+  const copyBase = async () => {
+    try {
+      await navigator.clipboard.writeText(baseUrl);
+      setBaseCopied(true);
+      window.setTimeout(() => setBaseCopied(false), 2000);
+    } catch {
+      notify('复制失败，请手动复制');
+    }
+  };
 
   const load = async () => {
     const data = await api<{ keys: KeyRow[] }>('/api/keys');
@@ -915,7 +1045,7 @@ function KeysPage({ notify }: { notify: (msg: string) => void }) {
     try {
       const data = await api<{ key: { key: string } }>('/api/keys', {
         method: 'POST',
-        body: JSON.stringify({ name, quota: Number(quota) || 0, models: '' }),
+        body: JSON.stringify({ name, quota: Math.round((Number(quota) || 0) * 100), models: '' }),
       });
       setNewKey(data.key.key);
       setName('default');
@@ -957,6 +1087,16 @@ function KeysPage({ notify }: { notify: (msg: string) => void }) {
         </div>
       </div>
 
+      <div className="tutorial-api-box">
+        <div>
+          <strong>API Base URL</strong>
+          <code>{baseUrl}</code>
+        </div>
+        <button className="btn btn-ghost btn-small" onClick={copyBase}>
+          {baseCopied ? '已复制' : '复制地址'}
+        </button>
+      </div>
+
       <div className="panel">
         <div className="panel-head">
           <div>
@@ -970,7 +1110,7 @@ function KeysPage({ notify }: { notify: (msg: string) => void }) {
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：我的应用" />
           </label>
           <label className="field">
-            <span>额度（平台币）</span>
+            <span>额度（元）</span>
             <input
               type="number"
               min={0}
@@ -1030,7 +1170,7 @@ function KeysPage({ notify }: { notify: (msg: string) => void }) {
                     <code>{k.key_prefix}...</code>
                   </td>
                   <td>
-                    {k.used_quota} / {k.quota > 0 ? k.quota : '不限'}
+                    {formatCredits(k.used_quota)} / {k.quota > 0 ? formatCredits(k.quota) : '不限'}
                   </td>
                   <td>{formatTime(k.created_at)}</td>
                   <td>{formatTime(k.last_used_at)}</td>
@@ -1148,7 +1288,7 @@ function PlaygroundPage({
               {meta && (
                 <span className="muted small">
                   prompt {meta.prompt_tokens ?? '-'} / completion {meta.completion_tokens ?? '-'} / 扣费{' '}
-                  {cost ? `${cost} 平台币` : '-'}
+                  {cost ? formatCredits(cost) : '-'}
                 </span>
               )}
             </div>
@@ -1210,8 +1350,8 @@ function UsagePage() {
                   <td>{log.prompt_tokens}</td>
                   <td>{log.completion_tokens}</td>
                   <td>{log.total_tokens}</td>
-                  <td>{log.cost} 平台币</td>
-                  <td>{log.provider_cost} 平台币</td>
+                  <td>{formatCredits(log.cost)}</td>
+                  <td>{formatCredits(log.provider_cost)}</td>
                   <td>
                     <span className="badge badge-green">{log.status}</span>
                   </td>
@@ -1236,6 +1376,7 @@ function AdminPage({
   const [stats, setStats] = useState<any>(null);
   const [models, setModels] = useState<Model[]>([]);
   const [paymentOrders, setPaymentOrders] = useState<PaymentOrder[]>([]);
+  const [processingId, setProcessingId] = useState<number | null>(null);
   const [adjust, setAdjust] = useState<Record<number, string>>({});
 
   const load = async () => {
@@ -1260,7 +1401,7 @@ function AdminPage({
     try {
       await api(`/api/admin/users/${userId}/balance`, {
         method: 'POST',
-        body: JSON.stringify({ amount, note: '管理后台调整' }),
+        body: JSON.stringify({ amount: Math.round(amount * 100), note: '管理后台调整' }),
       });
       setAdjust((prev) => ({ ...prev, [userId]: '' }));
       await load();
@@ -1271,16 +1412,20 @@ function AdminPage({
   };
 
   const confirmOrder = async (id: number) => {
+    setProcessingId(id);
     try {
       await api(`/api/admin/payment/orders/${id}/confirm`, { method: 'POST' });
       await load();
       notify(`订单 #${id} 已确认到账`);
     } catch (err: any) {
       notify(err.message || '确认失败');
+    } finally {
+      setProcessingId(null);
     }
   };
 
   const rejectOrder = async (id: number) => {
+    setProcessingId(id);
     try {
       await api(`/api/admin/payment/orders/${id}/reject`, {
         method: 'POST',
@@ -1290,6 +1435,8 @@ function AdminPage({
       notify(`订单 #${id} 已拒绝`);
     } catch (err: any) {
       notify(err.message || '拒绝失败');
+    } finally {
+      setProcessingId(null);
     }
   };
 
@@ -1327,11 +1474,11 @@ function AdminPage({
           <StatCard label="用户数" value={String(stats.users)} hint="含管理员" />
           <StatCard label="平台总余额" value={formatCredits(stats.balance)} hint="所有用户" />
           <StatCard label="总请求数" value={String(stats.requests)} hint="累计调用" />
-          <StatCard label="总扣费" value={`${stats.cost} 平台币`} hint="用户付费" />
-          <StatCard label="上游成本" value={`${stats.providerCost ?? 0} 平台币`} hint="官方/渠道成本" />
+          <StatCard label="总扣费" value={formatCredits(stats.cost)} hint="用户付费" />
+          <StatCard label="上游成本" value={formatCredits(stats.providerCost ?? 0)} hint="官方/渠道成本" />
           <StatCard
             label="毛利润"
-            value={`${stats.profit ?? 0} 平台币`}
+            value={formatCredits(stats.profit ?? 0)}
             hint="总扣费 - 上游成本"
           />
         </div>
@@ -1381,10 +1528,18 @@ function AdminPage({
                   <td>{formatTime(o.created_at)}</td>
                   <td>
                     <div className="inline-adjust">
-                      <button className="btn btn-primary btn-small" onClick={() => confirmOrder(o.id)}>
-                        确认到账
+                      <button
+                        className="btn btn-primary btn-small"
+                        disabled={processingId === o.id}
+                        onClick={() => confirmOrder(o.id)}
+                      >
+                        {processingId === o.id ? '处理中...' : '确认到账'}
                       </button>
-                      <button className="btn btn-danger btn-small" onClick={() => rejectOrder(o.id)}>
+                      <button
+                        className="btn btn-danger btn-small"
+                        disabled={processingId === o.id}
+                        onClick={() => rejectOrder(o.id)}
+                      >
                         拒绝
                       </button>
                     </div>
@@ -1425,7 +1580,7 @@ function AdminPage({
                     <div className="inline-adjust">
                       <input
                         type="number"
-                        placeholder="平台币，可负"
+                        placeholder="金额（元），可负"
                         value={adjust[u.id] || ''}
                         onChange={(e) => setAdjust((prev) => ({ ...prev, [u.id]: e.target.value }))}
                       />

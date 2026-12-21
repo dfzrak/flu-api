@@ -1,4 +1,4 @@
-# AI 集合平台原型（Flu API 风格）
+# AI 集合平台原型（ik API）
 
 自用 AI API 集合平台 MVP：用户、钱包、模拟充值、API Key、模型广场、Playground、用量日志、管理后台。底层由 One API 负责转发 DeepSeek。
 

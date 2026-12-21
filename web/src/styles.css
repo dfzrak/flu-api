@@ -832,6 +832,89 @@ code {
   color: var(--text-strong);
 }
 
+/* Tutorial */
+.tutorial-api-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 14px;
+  background: rgba(8, 47, 73, 0.35);
+}
+
+.tutorial-api-box > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tutorial-api-box code {
+  color: #7dd3fc;
+  word-break: break-all;
+  font-size: 14px;
+}
+
+.tutorial-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tutorial-step {
+  display: grid;
+  grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+  gap: 20px;
+  align-items: center;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.tutorial-step-text h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+
+.tutorial-step-text p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.7;
+  font-size: 14px;
+}
+
+.tutorial-step img {
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  display: block;
+}
+
+.tutorial-faq {
+  padding: 4px 2px 0;
+  color: var(--muted);
+  line-height: 1.7;
+  font-size: 14px;
+}
+
+.tutorial-faq ul {
+  margin: 6px 0 16px;
+  padding-left: 20px;
+}
+
+.tutorial-faq code {
+  color: #7dd3fc;
+}
+
+@media (max-width: 860px) {
+  .tutorial-step {
+    grid-template-columns: 1fr;
+  }
+}
+
 .model-search {
   display: flex;
   align-items: center;
