@@ -86,7 +86,7 @@ npm run dev
 ## AIHubMix 全量模型
 
 - 模型源：`https://aihubmix.com/api/v1/models`
-- 只保留各系列最新/更新中的模型，清理旧版本：规则在 `server/model-retention.js`，当前保留 71 个（69 个最新模型 + `deepseek-flash` / `deepseek-v4-pro` 两个别名）
+- 只保留各系列最新/呼声高的模型，清理旧版本：规则在 `server/model-retention.js`，当前保留 93 个（91 个模型 + `deepseek-flash` / `deepseek-v4-pro` 两个别名；OpenAI 系列包含 GPT 5.5、5.6、6、6.1、6.2、6.3）
 - 模型名保留 AIHubMix 英文原名（例如 DeepSeek V4.1 Flash、Gemini Helium），简介自动生成中文说明（能力、输入模态、上下文、最大输出、免费标记）
 - 更新模型：修改 `server/model-retention.js` 后运行 `node server/import-aihubmix.js`，会导入新模型并删除不在保留清单里的旧模型
 - AIHubMix 充值后运行 `node server/import-aihubmix.js` 和 `node server/activate-aihubmix.js`，会刷新价格并启用全部模型
