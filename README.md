@@ -89,7 +89,9 @@ npm run dev
 - 已导入：608 个 chat-compatible 活跃 LLM 模型 + `deepseek-flash` / `deepseek-v4-pro` 别名
 - 模型名保留 AIHubMix 英文原名（例如 DeepSeek V4.1 Flash、Gemini Helium），简介自动生成中文说明（能力、输入模态、上下文、最大输出、免费标记）
 - AIHubMix 充值后运行 `node server/import-aihubmix.js` 和 `node server/activate-aihubmix.js`，会刷新价格并启用全部模型
-- 实时上游余额：在 `aihubmix.com/setting` 生成「系统访问令牌」后保存到 `D:\dsh\api-relay\aihubmix-access-token.txt`，管理后台/钱包页会显示 AIHubMix 余额并按 1 USD = 7.1 元换算成人民币，每 30 秒刷新
+- 实时上游余额：
+  - 不需要 Management Key 的方案：用模型 API Key 调用 AIHubMix `/dashboard/billing/usage` 获取累计消耗美元，管理员在面板填写「累计充值金额（美元）」，系统自动算剩余余额并按 1 USD = 7.1 元换算，每 30 秒刷新
+  - 如果以后有 Management Key（fd 开头），可在面板「高级」中保存，改为直连 `/api/user/self` 查询账户余额
 - 定价策略：AIHubMix 模型按基础成本价（不依赖限时优惠）+ 35% 服务费，限时优惠期间多出的折扣作为额外利润；DeepSeek 官方上游维持按官方均价 + 20% 服务费
 - 其余非 chat 接口的模型（Responses/Claude/Gemini 专用接口）以及图片/视频/TTS 模型暂未接入，因为当前平台只支持 Chat Completions 计费
 - SEO：已加入 title/description/keywords、robots.txt、sitemap.xml 和静态兜底内容；要真正被搜索引擎收录，还需要公网域名 + 公网服务器 + HTTPS，并到百度/Google/Bing 提交站点

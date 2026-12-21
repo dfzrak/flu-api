@@ -251,7 +251,7 @@ export default function App() {
           {me.user.role === 'admin' ? (
             <div className="balance-mini">
               <span>AIHubMix 上游余额</span>
-              <strong>{upstream?.success ? `¥${Number(upstream.cny || 0).toFixed(2)}` : '未配置'}</strong>
+              <strong>{upstream?.cny != null ? `¥${Number(upstream.cny || 0).toFixed(2)}` : '待填充值额'}</strong>
             </div>
           ) : (
             <div className="balance-mini">
@@ -444,11 +444,11 @@ function Dashboard({
         {me.user.role === 'admin' ? (
           <StatCard
             label="AIHubMix 上游余额"
-            value={upstream?.success ? `¥${Number(upstream.cny || 0).toFixed(2)}` : '未配置'}
+            value={upstream?.cny != null ? `¥${Number(upstream.cny || 0).toFixed(2)}` : '待填充值额'}
             hint={
-              upstream?.success
-                ? `美元 $${Number(upstream.usd || 0).toFixed(2)} · 汇率 ${upstream.fx ?? 7.1}`
-                : '在「钱包」粘贴 AIHubMix 管理密钥（fd 开头）后显示'
+              upstream?.cny != null
+                ? `已消耗 $${Number(upstream.used_usd || 0).toFixed(4)} · 剩余 $${Number(upstream.usd || 0).toFixed(2)}`
+                : '在「钱包」填写 AIHubMix 累计充值金额（美元）'
             }
           />
         ) : (
@@ -603,22 +603,29 @@ function StatCard({ label, value, hint }: { label: string; value: string; hint: 
 
 type UpstreamBalance = {
   success: boolean;
+  mode?: 'manage' | 'tracked';
   configured?: boolean;
+  hasBalance?: boolean;
   message?: string;
   usd?: number;
-  cny?: number;
+  cny?: number | null;
   fx?: number;
   username?: string;
   used_quota?: number;
+  topup_usd?: number;
+  used_usd?: number;
   fetched_at?: number;
 };
 
 function UpstreamBalancePanel() {
   const [data, setData] = useState<UpstreamBalance | null>(null);
   const [loading, setLoading] = useState(false);
+  const [topup, setTopup] = useState('');
+  const [savingTopup, setSavingTopup] = useState(false);
+  const [topupMessage, setTopupMessage] = useState('');
   const [token, setToken] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [saveMessage, setSaveMessage] = useState('');
+  const [savingToken, setSavingToken] = useState(false);
+  const [tokenMessage, setTokenMessage] = useState('');
 
   const load = async (refresh = false) => {
     setLoading(true);
@@ -638,76 +645,128 @@ function UpstreamBalancePanel() {
     return () => window.clearInterval(timer);
   }, []);
 
+  const saveTopup = async () => {
+    const value = Number(topup);
+    if (!Number.isFinite(value) || value < 0) {
+      setTopupMessage('请输入正确的美元金额');
+      return;
+    }
+    setSavingTopup(true);
+    setTopupMessage('');
+    try {
+      await api('/api/admin/upstream/topup', {
+        method: 'POST',
+        body: JSON.stringify({ usd: value }),
+      });
+      setTopup('');
+      setTopupMessage('已保存累计充值金额');
+      await load(true);
+    } catch (err: any) {
+      setTopupMessage(err.message || '保存失败');
+    } finally {
+      setSavingTopup(false);
+    }
+  };
+
   const saveToken = async () => {
     if (!token.trim()) return;
-    setSaving(true);
-    setSaveMessage('');
+    setSavingToken(true);
+    setTokenMessage('');
     try {
       await api('/api/admin/upstream/token', {
         method: 'POST',
         body: JSON.stringify({ token: token.trim() }),
       });
       setToken('');
-      setSaveMessage('访问令牌已保存');
+      setTokenMessage('管理密钥已保存');
       await load(true);
     } catch (err: any) {
-      setSaveMessage(err.message || '保存令牌失败');
+      setTokenMessage(err.message || '保存失败');
     } finally {
-      setSaving(false);
+      setSavingToken(false);
     }
   };
+
+  const hasBalance = Boolean(data?.success && data?.cny != null);
 
   return (
     <div className="panel upstream-panel">
       <div className="panel-head">
         <div>
           <h2>AIHubMix 上游余额（实时）</h2>
-          <p>每 30 秒自动查询，按 1 USD = {data?.fx ?? 7.1} 元换算成人民币</p>
+          <p>自动读取 AIHubMix 用量并换算人民币，每 30 秒刷新，汇率 1 USD = {data?.fx ?? 7.1} 元</p>
         </div>
         <button className="btn btn-ghost btn-small" disabled={loading} onClick={() => load(true)}>
           {loading ? '查询中...' : '刷新余额'}
         </button>
       </div>
-      {data?.success ? (
+
+      {hasBalance ? (
         <div className="upstream-balance">
-          <div className="upstream-cny">¥{Number(data.cny || 0).toFixed(2)}</div>
+          <div className="upstream-cny">¥{Number(data?.cny || 0).toFixed(2)}</div>
+          {data?.mode === 'manage' ? (
+            <div className="muted">
+              上游美元余额 ${Number(data.usd || 0).toFixed(2)} · 汇率 {data.fx} · 账户 {data.username || '-'} · 更新于{' '}
+              {formatTime(data.fetched_at)}
+            </div>
+          ) : (
+            <div className="muted">
+              已消耗 ${Number(data?.used_usd || 0).toFixed(4)} · 累计充值 ${Number(data?.topup_usd || 0).toFixed(2)} · 剩余 $
+              {Number(data?.usd || 0).toFixed(2)} · 更新于 {formatTime(data?.fetched_at)}
+            </div>
+          )}
+        </div>
+      ) : data?.success ? (
+        <div className="upstream-balance">
+          <div className="upstream-cny">待填写充值金额</div>
           <div className="muted">
-            上游美元余额 ${Number(data.usd || 0).toFixed(2)} · 汇率 {data.fx} · 账户 {data.username || '-'} · 更新于{' '}
-            {formatTime(data.fetched_at)}
+            已自动读取到 AIHubMix 累计消耗 ${Number(data.used_usd || 0).toFixed(4)}。填入你累计充值过的美元金额即可计算余额。
           </div>
         </div>
       ) : (
-        <div className="muted">
-          {data ? data.message : '正在查询...'}
-          <div className="upstream-token-box">
-            <div className="muted small">
-              查询余额需要 AIHubMix「Management Key」（fd 开头），不是模型 API Key（sk- 开头）：
-              打开 console.aihubmix.com → 左侧菜单「开发者 / Developers」→ 找到 Management Key 复制。
-            </div>
-            <a
-              className="btn btn-ghost btn-small"
-              href="https://console.aihubmix.com"
-              target="_blank"
-              rel="noreferrer"
-            >
-              打开 AIHubMix 控制台
-            </a>
-            <label className="field">
-              <span>AIHubMix 管理密钥（Manage Key）</span>
-              <input
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                placeholder="粘贴管理密钥（fd 开头），不是 sk- 模型 Key"
-                autoComplete="off"
-              />
-            </label>
-            <button className="btn btn-primary btn-small" disabled={saving || !token.trim()} onClick={saveToken}>
-              {saving ? '保存中...' : '保存并查询'}
-            </button>
-            {saveMessage && <div className="muted small">{saveMessage}</div>}
-          </div>
+        <div className="muted">{data ? data.message : '正在查询...'}</div>
+      )}
+
+      {data?.success && data?.mode !== 'manage' && (
+        <div className="upstream-token-box">
+          <label className="field">
+            <span>AIHubMix 累计充值金额（美元）</span>
+            <input
+              value={topup}
+              onChange={(e) => setTopup(e.target.value)}
+              placeholder={`例如 15（当前已记录：$${Number(data.topup_usd || 0).toFixed(2)}）`}
+              inputMode="decimal"
+              autoComplete="off"
+            />
+          </label>
+          <button className="btn btn-primary btn-small" disabled={savingTopup || !topup.trim()} onClick={saveTopup}>
+            {savingTopup ? '保存中...' : '保存并计算余额'}
+          </button>
+          {topupMessage && <div className="muted small">{topupMessage}</div>}
         </div>
       )}
+
+      <details className="upstream-advanced">
+        <summary>高级：使用 Management Key 直连 AIHubMix 账户余额</summary>
+        <div className="upstream-token-box">
+          <div className="muted small">
+            如果以后拿到了 Management Key，可以粘贴到这里，余额会改为直连查询；不填也可以一直用上面的用量估算。
+          </div>
+          <label className="field">
+            <span>管理密钥（可选）</span>
+            <input
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              placeholder="fd 开头的管理密钥"
+              autoComplete="off"
+            />
+          </label>
+          <button className="btn btn-ghost btn-small" disabled={savingToken || !token.trim()} onClick={saveToken}>
+            {savingToken ? '保存中...' : '保存管理密钥'}
+          </button>
+          {tokenMessage && <div className="muted small">{tokenMessage}</div>}
+        </div>
+      </details>
     </div>
   );
 }

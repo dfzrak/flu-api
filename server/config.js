@@ -22,6 +22,16 @@ export const VMQ_NOTIFY_URL =
 export const PLATFORM_BASE = process.env.PLATFORM_BASE || 'http://127.0.0.1:8787';
 export const AIHUBMIX_ACCESS_TOKEN_FILE =
   process.env.AIHUBMIX_ACCESS_TOKEN_FILE || 'D:\\dsh\\api-relay\\aihubmix-access-token.txt';
+export const AIHUBMIX_KEY_FILE = process.env.AIHUBMIX_KEY_FILE || 'D:\\dsh\\api-relay\\aihubmix.key';
+
+export function getAihubmixKey() {
+  if (process.env.AIHUBMIX_API_KEY) return process.env.AIHUBMIX_API_KEY.trim();
+  try {
+    return fs.readFileSync(AIHUBMIX_KEY_FILE, 'utf8').replace(/^\uFEFF/, '').trim();
+  } catch {
+    return '';
+  }
+}
 
 export function getAihubmixAccessToken() {
   if (process.env.AIHUBMIX_ACCESS_TOKEN) return process.env.AIHUBMIX_ACCESS_TOKEN.trim();

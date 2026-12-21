@@ -35,6 +35,8 @@ import {
   submitPaymentOrder,
   confirmPaymentOrder,
   rejectPaymentOrder,
+  getSetting,
+  setSetting,
 } from './db.js';
 import {
   hashPassword,
@@ -60,6 +62,7 @@ import {
   FX_USD_CNY,
   getAihubmixAccessToken,
   AIHUBMIX_ACCESS_TOKEN_FILE,
+  getAihubmixKey,
 } from './config.js';
 
 initDb();
@@ -695,17 +698,84 @@ app.post('/api/admin/upstream/token', adminAuth, (req, res) => {
   }
 });
 
+async function fetchAihubmixUsageUsd() {
+  const key = getAihubmixKey();
+  if (!key) throw new Error('未配置 AIHubMix 模型 API Key');
+  const resp = await fetch('https://aihubmix.com/dashboard/billing/usage', {
+    headers: { authorization: `Bearer ${key}` },
+  });
+  const data = await resp.json();
+  if (!resp.ok) throw new Error(data?.message || `AIHubMix usage 返回 ${resp.status}`);
+  return Number(data.total_usage) || 0;
+}
+
+async function fetchTrackedUpstreamBalance() {
+  const usedUsd = await fetchAihubmixUsageUsd();
+  const topupUsd = Number(getSetting('aihubmix_topup_usd') || 0);
+  const hasBalance = topupUsd > 0;
+  const balanceUsd = hasBalance ? Math.max(0, topupUsd - usedUsd) : 0;
+  return {
+    success: true,
+    mode: 'tracked',
+    configured: true,
+    hasBalance,
+    topup_usd: topupUsd,
+    used_usd: usedUsd,
+    usd: balanceUsd,
+    cny: hasBalance ? balanceUsd * FX_USD_CNY : null,
+    fx: FX_USD_CNY,
+    fetched_at: Date.now(),
+    message: hasBalance
+      ? '根据 AIHubMix API Key 累计用量和填写的充值金额估算'
+      : '请填写 AIHubMix 累计充值金额（美元），即可自动计算剩余余额',
+  };
+}
+
+app.post('/api/admin/upstream/topup', adminAuth, (req, res) => {
+  const usd = Number(req.body?.usd);
+  if (!Number.isFinite(usd) || usd < 0 || usd > 1000000) {
+    return sendError(res, 400, '请输入正确的累计充值金额（美元）');
+  }
+  try {
+    setSetting('aihubmix_topup_usd', String(usd));
+    upstreamBalanceCache = { at: 0, payload: null };
+    res.json({ success: true, topup_usd: usd });
+  } catch (error) {
+    sendError(res, 500, `保存失败: ${error.message}`);
+  }
+});
+
 app.get('/api/admin/upstream/balance', adminAuth, async (req, res) => {
   const now = Date.now();
   if (req.query.refresh !== '1' && upstreamBalanceCache.payload && now - upstreamBalanceCache.at < 15000) {
     return res.json(upstreamBalanceCache.payload);
   }
+  let manageError = '';
+  const token = getAihubmixAccessToken();
+  if (token && !/^sk-/i.test(token)) {
+    try {
+      const payload = await fetchAihubmixAccountBalance();
+      if (payload.success) {
+        const result = { ...payload, mode: 'manage', hasBalance: true };
+        upstreamBalanceCache = { at: now, payload: result };
+        return res.json(result);
+      }
+      manageError = payload.message || '';
+    } catch (error) {
+      manageError = error.message;
+    }
+  }
   try {
-    const payload = await fetchAihubmixAccountBalance();
+    const payload = await fetchTrackedUpstreamBalance();
+    if (manageError) payload.manage_error = manageError;
     upstreamBalanceCache = { at: now, payload };
     res.json(payload);
   } catch (error) {
-    res.status(502).json({ success: false, configured: true, message: error.message });
+    res.status(502).json({
+      success: false,
+      configured: Boolean(token),
+      message: manageError || error.message || '查询 AIHubMix 余额失败',
+    });
   }
 });
 

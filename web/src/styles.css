@@ -1293,6 +1293,22 @@ select option {
   max-width: 660px;
 }
 
+.upstream-advanced {
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.upstream-advanced summary {
+  cursor: pointer;
+  color: var(--muted-2);
+  user-select: none;
+}
+
+.upstream-advanced summary:hover {
+  color: var(--ink);
+}
+
 /* Tutorial */
 .tutorial-api-box {
   display: flex;

@@ -95,6 +95,12 @@ export function initDb() {
       reviewed_by INTEGER
     );
 
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_keys_user ON api_keys(user_id);
     CREATE INDEX IF NOT EXISTS idx_usage_user ON usage_logs(user_id);
@@ -438,6 +444,19 @@ export function listUsers() {
        ORDER BY u.id ASC`
     )
     .all();
+}
+
+export function getSetting(key) {
+  const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(String(key));
+  return row ? row.value : null;
+}
+
+export function setSetting(key, value) {
+  db.prepare(
+    `INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+  ).run(String(key), String(value), now());
+  return getSetting(key);
 }
 
 export function getAdminStats() {
