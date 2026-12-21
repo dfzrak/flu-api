@@ -9,5 +9,6 @@ payment/
 *.key
 *.pem
 ADMIN_CREDENTIALS.txt
+indexnow.key
 .env
 .env.*

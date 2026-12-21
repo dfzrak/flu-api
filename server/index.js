@@ -660,6 +660,14 @@ app.get('/sitemap.xml', (req, res) => {
   );
 });
 
+app.get('/:file', (req, res, next) => {
+  const keyPath = path.join(ROOT, 'indexnow.key');
+  if (!fs.existsSync(keyPath)) return next();
+  const key = fs.readFileSync(keyPath, 'utf8').trim();
+  if (req.params.file !== `${key}.txt`) return next();
+  return res.type('text/plain').send(key);
+});
+
 if (fs.existsSync(WEB_DIST)) {
   app.use(express.static(WEB_DIST));
   app.use((req, res, next) => {
