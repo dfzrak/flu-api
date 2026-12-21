@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Sitemap: https://dfzrak.github.io/flu-api/sitemap.xml
+

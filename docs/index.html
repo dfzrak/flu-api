@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ik API - AI 模型聚合平台 | OpenAI 兼容 API</title>
+  <meta name="description" content="ik API 是 AI 模型聚合平台，提供 OpenAI 兼容 API，支持 DeepSeek、GPT、Claude、Gemini、Qwen、GLM 等 90+ 热门模型，按量计费，充值即用。">
+  <meta name="keywords" content="ik API,AI API,DeepSeek API,GPT API,Claude API,Gemini API,OpenAI兼容,模型聚合,API中转">
+  <link rel="icon" type="image/png" href="logo.png">
+  <style>
+    :root{color-scheme:dark;--ink:#f3f7ff;--muted:#9eafc9;--line:rgba(255,255,255,.12);--glass:rgba(255,255,255,.06);--cyan:#7dd3fc;--violet:#b9a8ff}
+    *{box-sizing:border-box}html,body{margin:0;min-height:100%}
+    body{font-family:"Inter","Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:var(--ink);background:radial-gradient(900px 600px at 8% -10%,rgba(56,189,248,.28),transparent 60%),radial-gradient(900px 600px at 95% 0%,rgba(167,139,250,.26),transparent 62%),linear-gradient(160deg,#060a17,#070c1b 55%,#050814);line-height:1.6}
+    a{color:var(--cyan);text-decoration:none}.wrap{max-width:1080px;margin:0 auto;padding:24px}
+    .nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px;border:1px solid var(--line);border-radius:20px;background:var(--glass);backdrop-filter:blur(20px)}
+    .brand{display:flex;align-items:center;gap:12px}.brand img{width:44px;height:44px;border-radius:13px}.brand strong{font-size:17px;letter-spacing:-.02em}.brand span{display:block;font-size:11px;color:var(--muted)}
+    .btn{display:inline-flex;align-items:center;justify-content:center;padding:10px 16px;border-radius:13px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font-weight:600}
+    .btn.primary{color:#04111f;background:linear-gradient(135deg,#8be2ff,#c4b5fd);border-color:rgba(255,255,255,.4)}
+    .hero{padding:72px 8px 44px;text-align:center}.hero img.logo{width:150px;height:150px;border-radius:36px;box-shadow:0 24px 70px rgba(56,189,248,.25);border:1px solid rgba(255,255,255,.16)}
+    h1{font-size:clamp(34px,6vw,62px);line-height:1.08;letter-spacing:-.055em;margin:24px 0 14px}
+    .lead{max-width:680px;margin:0 auto;color:var(--muted);font-size:17px}
+    .actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:26px}
+    .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:34px 0}
+    .card{padding:22px;border:1px solid var(--line);border-radius:22px;background:var(--glass);backdrop-filter:blur(18px)}
+    .card h3{margin:0 0 8px;font-size:16px}.card p{margin:0;color:var(--muted);font-size:13px}
+    .panel{margin:18px 0;padding:24px;border:1px solid var(--line);border-radius:24px;background:linear-gradient(145deg,rgba(255,255,255,.09),rgba(255,255,255,.03));backdrop-filter:blur(20px)}
+    .panel h2{margin:0 0 8px;font-size:22px;letter-spacing:-.03em}.panel p{margin:0;color:var(--muted)}
+    code{font-family:Consolas,"Cascadia Code",monospace;background:rgba(2,6,16,.55);border:1px solid var(--line);border-radius:8px;padding:3px 8px;color:#bae6fd;word-break:break-all}
+    .endpoint{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+    .endpoint:last-child{border-bottom:0}.endpoint span{color:var(--muted)}
+    footer{padding:34px 8px 48px;text-align:center;color:var(--muted);font-size:12px}
+    @media(max-width:760px){.cards{grid-template-columns:1fr}.hero{padding-top:46px}.brand span{display:none}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav">
+      <div class="brand"><img src="logo.png" alt="ik API logo"><div><strong>ik API</strong><span>AI 模型聚合平台</span></div></div>
+      <a class="btn primary" href="https://dfzrak.tail9f2358.ts.net/" target="_blank" rel="noreferrer">进入平台</a>
+    </nav>
+
+    <section class="hero">
+      <img class="logo" src="logo.png" alt="ik API">
+      <h1>一个 API，接入 90+ 热门模型</h1>
+      <p class="lead">ik API 提供 OpenAI 兼容接口，覆盖 DeepSeek、GPT、Claude、Gemini、Qwen、GLM、Kimi、MiniMax 等模型。按量计费，支持支付宝和微信充值，余额、用量和 Key 统一管理。</p>
+      <div class="actions">
+        <a class="btn primary" href="https://dfzrak.tail9f2358.ts.net/" target="_blank" rel="noreferrer">立即注册使用</a>
+        <a class="btn" href="#api">查看 API 信息</a>
+      </div>
+    </section>
+
+    <div class="cards">
+      <div class="card"><h3>OpenAI 兼容</h3><p>直接使用 <code>/v1/chat/completions</code> 和 <code>/v1/models</code>，支持常见 Agent 和客户端。</p></div>
+      <div class="card"><h3>多模型聚合</h3><p>DeepSeek、GPT、Claude、Gemini、Qwen、GLM、Kimi、MiniMax、Grok 等系列。</p></div>
+      <div class="card"><h3>按量计费</h3><p>充值后按实际 token 扣费，余额、流水和每次调用成本透明可见。</p></div>
+    </div>
+
+    <section class="panel" id="api">
+      <h2>API 接入</h2>
+      <p>支持任意 OpenAI 兼容客户端；创建 API Key 时可选择模型分组，调用 <code>/v1/models</code> 只返回该分组可用模型。</p>
+      <div style="margin-top:16px">
+        <div class="endpoint"><span>Base URL</span><code>https://dfzrak.tail9f2358.ts.net/v1</code></div>
+        <div class="endpoint"><span>Chat Completions</span><code>POST /v1/chat/completions</code></div>
+        <div class="endpoint"><span>模型列表</span><code>GET /v1/models</code></div>
+        <div class="endpoint"><span>鉴权</span><code>Authorization: Bearer sk-...</code></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>开放平台</h2>
+      <p>ik API 面向开发者和 AI Agent 用户，提供统一的模型路由、按量计费和用量记录。平台持续更新热门模型，支持分组管理、充值到账和余额保护。</p>
+    </section>
+
+    <footer>
+      AI 模型服务来自 AIHubMix · ik API · 使用本平台即表示遵守相关服务条款
+    </footer>
+  </div>
+</body>
+</html>
