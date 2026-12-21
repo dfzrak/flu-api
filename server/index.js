@@ -69,6 +69,9 @@ import { MODEL_GROUPS, isKnownGroup, modelBelongsToGroup, modelGroupKey, modelGr
 
 initDb();
 
+// 每个付费模型的毛利保护：任何情况下服务费率不低于 35%，且每笔调用至少留 1 分钱毛利。
+const MIN_SERVICE_FEE_RATE = 0.35;
+
 const app = express();
 app.set('trust proxy', 'loopback');
 app.disable('x-powered-by');
@@ -301,16 +304,33 @@ app.get('/api/me', sessionAuth, (req, res) => {
 function withModelGroups(models) {
   return models.map((m) => {
     const groupKey = modelGroupKey(m.model, m.provider);
-    const fee = m.service_fee_rate != null ? Number(m.service_fee_rate) : SERVICE_FEE_RATE;
+    const fee = Math.max(
+      MIN_SERVICE_FEE_RATE,
+      m.service_fee_rate != null ? Number(m.service_fee_rate) : SERVICE_FEE_RATE
+    );
     const round2 = (v) => Math.round(Number(v) * 1e6) / 1e6;
+    const sellInput = round2(Number(m.input_price) * (1 + fee));
+    const sellOutput = round2(Number(m.output_price) * (1 + fee));
+    // 公开页只展示参考市场价和平台倍率，不暴露上游成本。
+    // 参考市场价采用行业常见零售加价估算（上游基础成本 × 1.8），并与已匹配的官方参考价取较高值。
+    const refInput = round2(Math.max(Number(m.official_input_price || 0), Number(m.input_price) * 1.8));
+    const refOutput = round2(Math.max(Number(m.official_output_price || 0), Number(m.output_price) * 1.8));
     return {
-      ...m,
+      id: m.id,
+      model: m.model,
+      display_name: m.display_name,
+      provider: m.provider,
+      description: m.description,
+      enabled: m.enabled,
       group_key: groupKey,
       group_name: modelGroupName(groupKey),
-      service_fee_rate: fee,
-      sell_input_price: round2(Number(m.input_price) * (1 + fee)),
-      sell_output_price: round2(Number(m.output_price) * (1 + fee)),
+      sell_input_price: sellInput,
+      sell_output_price: sellOutput,
       sell_cache_hit_price: round2(Number(m.cache_hit_price) * (1 + fee)),
+      reference_input_price: refInput,
+      reference_output_price: refOutput,
+      market_multiplier_input: refInput > 0 ? round2(sellInput / refInput) : null,
+      market_multiplier_output: refOutput > 0 ? round2(sellOutput / refOutput) : null,
     };
   });
 }
@@ -540,10 +560,13 @@ function calcBilling(model, usage, promptFallback, completionFallback) {
       (cacheMiss / 1000000) * inputPrice +
       (completionTokens / 1000000) * outputPrice) *
     factor;
-  const feeRate = model.service_fee_rate != null ? Number(model.service_fee_rate) : SERVICE_FEE_RATE;
+  const feeRate = Math.max(
+    MIN_SERVICE_FEE_RATE,
+    model.service_fee_rate != null ? Number(model.service_fee_rate) : SERVICE_FEE_RATE
+  );
   const chargedCny = providerCny * (1 + feeRate);
   const providerCost = Math.max(0, Math.ceil(providerCny * 100));
-  const cost = Math.max(1, Math.ceil(chargedCny * 100));
+  const cost = Math.max(1, Math.ceil(chargedCny * 100), providerCost + (providerCny > 0 ? 1 : 0));
 
   return {
     cost,
@@ -758,6 +781,156 @@ app.post('/v1/chat/completions', apiKeyAuth, async (req, res) => {
   }
 });
 
+app.post('/v1/responses', apiKeyAuth, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const modelName = String(body.model || '');
+    const model = getModelByName(modelName);
+    if (!model || !model.enabled) return sendError(res, 400, `模型不可用: ${modelName}`);
+    const allowedModels = req.apiKey.allowed_models || '';
+    if (allowedModels && !allowedModels.split(',').includes(modelName)) {
+      return sendError(res, 403, '当前 API Key 不允许使用该模型');
+    }
+    if (req.apiKey.model_group && !modelBelongsToGroup(model, req.apiKey.model_group)) {
+      return sendError(res, 403, `当前 API Key 仅允许使用「${modelGroupName(req.apiKey.model_group)}」中的模型`);
+    }
+    const wallet = getWallet(req.apiKey.user_id);
+    if (Number(wallet.balance) <= 0) return sendError(res, 402, '余额不足，请先充值');
+    const key = getAihubmixKey();
+    if (!key) return sendError(res, 500, '未配置 AIHubMix API Key');
+
+    const upstreamBody = { ...body, model: modelName };
+    let upstream;
+    let lastError;
+    for (const base of ['https://api.inferera.com', 'https://aihubmix.com']) {
+      try {
+        upstream = await fetch(`${base}/v1/responses`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${key}`,
+          },
+          body: JSON.stringify(upstreamBody),
+        });
+        break;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    if (!upstream) return sendError(res, 502, `无法连接 AIHubMix: ${lastError?.message || 'unknown'}`);
+    if (!upstream.ok) {
+      const text = await upstream.text().catch(() => '');
+      return res.status(upstream.status).json({
+        success: false,
+        message: '上游 Responses 调用失败',
+        upstream: text.slice(0, 2000),
+      });
+    }
+
+    const inputText = JSON.stringify(body.input ?? body.instructions ?? '');
+    const contentType = upstream.headers.get('content-type') || 'application/json';
+
+    if (body.stream) {
+      res.status(200);
+      res.setHeader('Content-Type', contentType || 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Platform-Model', modelName);
+
+      let sseBuffer = '';
+      let usage = null;
+      let outputText = '';
+      try {
+        for await (const chunk of upstream.body) {
+          const buf = Buffer.from(chunk);
+          res.write(buf);
+          sseBuffer += buf.toString('utf8');
+          let idx;
+          while ((idx = sseBuffer.indexOf('\n')) !== -1) {
+            const line = sseBuffer.slice(0, idx).trim();
+            sseBuffer = sseBuffer.slice(idx + 1);
+            if (!line.startsWith('data:')) continue;
+            const data = line.slice(5).trim();
+            if (!data || data === '[DONE]') continue;
+            try {
+              const obj = JSON.parse(data);
+              if (obj.type === 'response.completed' && obj.response?.usage) {
+                usage = obj.response.usage;
+              }
+              if (obj.type === 'response.output_text.delta' && typeof obj.delta === 'string') {
+                outputText += obj.delta;
+              }
+              if (obj.type === 'response.output_text.done' && typeof obj.text === 'string') {
+                outputText = obj.text;
+              }
+            } catch {
+              // ignore non-JSON SSE frames
+            }
+          }
+        }
+        res.end();
+      } catch (error) {
+        try {
+          res.write(`data: ${JSON.stringify({ type: 'error', error: { message: error.message } })}\n\n`);
+          res.end();
+        } catch {}
+      }
+
+      const mappedUsage = usage
+        ? {
+            prompt_tokens: Number(usage.input_tokens) || 0,
+            completion_tokens: Number(usage.output_tokens) || 0,
+            prompt_tokens_details: { cached_tokens: Number(usage.input_tokens_details?.cached_tokens) || 0 },
+          }
+        : null;
+      const billing = calcBilling(model, mappedUsage, estimateTokens(inputText), estimateTokens(outputText));
+      try {
+        recordUsage({
+          userId: req.apiKey.user_id,
+          apiKeyId: req.apiKey.id,
+          model: modelName,
+          promptTokens: billing.promptTokens,
+          completionTokens: billing.completionTokens,
+          cost: billing.cost,
+          providerCost: billing.providerCost,
+        });
+      } catch (error) {
+        console.error('[responses] billing failed:', error);
+      }
+      return;
+    }
+
+    const data = await upstream.json();
+    const usage = data.usage || {};
+    const mappedUsage = {
+      prompt_tokens: Number(usage.input_tokens) || 0,
+      completion_tokens: Number(usage.output_tokens) || 0,
+      prompt_tokens_details: { cached_tokens: Number(usage.input_tokens_details?.cached_tokens) || 0 },
+    };
+    const billing = calcBilling(model, mappedUsage, estimateTokens(inputText), estimateTokens(JSON.stringify(data.output || '')));
+    try {
+      recordUsage({
+        userId: req.apiKey.user_id,
+        apiKeyId: req.apiKey.id,
+        model: modelName,
+        promptTokens: billing.promptTokens,
+        completionTokens: billing.completionTokens,
+        cost: billing.cost,
+        providerCost: billing.providerCost,
+      });
+    } catch (error) {
+      console.error('[responses] billing failed:', error);
+    }
+    res.setHeader('X-Platform-Model', modelName);
+    res.setHeader('X-Platform-Cost-Credits', String(billing.cost));
+    res.setHeader('X-Platform-Provider-Cost-Credits', String(billing.providerCost));
+    res.json(data);
+  } catch (error) {
+    console.error('[responses] error:', error);
+    if (!res.headersSent) sendError(res, 500, error.message);
+  }
+});
+
 app.get('/v1/models', apiKeyAuth, (req, res) => {
   const models = listModels(true)
     .filter((m) => !req.apiKey.allowed_models || req.apiKey.allowed_models.split(',').includes(m.model))
@@ -854,12 +1027,21 @@ app.post('/api/admin/upstream/token', adminAuth, (req, res) => {
 async function fetchAihubmixUsageUsd() {
   const key = getAihubmixKey();
   if (!key) throw new Error('未配置 AIHubMix 模型 API Key');
-  const resp = await fetch('https://aihubmix.com/dashboard/billing/usage', {
-    headers: { authorization: `Bearer ${key}` },
-  });
-  const data = await resp.json();
-  if (!resp.ok) throw new Error(data?.message || `AIHubMix usage 返回 ${resp.status}`);
-  return Number(data.total_usage) || 0;
+  let lastError;
+  // 国内服务器可能访问不了主域名，自动切到 AIHubMix 官方备用域名。
+  for (const base of ['https://aihubmix.com', 'https://api.inferera.com']) {
+    try {
+      const resp = await fetch(`${base}/dashboard/billing/usage`, {
+        headers: { authorization: `Bearer ${key}` },
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data?.message || `AIHubMix usage 返回 ${resp.status}`);
+      return Number(data.total_usage) || 0;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw new Error(lastError?.message || '查询 AIHubMix 用量失败');
 }
 
 async function fetchTrackedUpstreamBalance() {

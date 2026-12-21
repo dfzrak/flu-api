@@ -25,9 +25,9 @@ type Model = {
   model: string;
   display_name: string;
   provider: string;
-  input_price: number;
-  output_price: number;
-  cache_hit_price: number;
+  input_price?: number;
+  output_price?: number;
+  cache_hit_price?: number;
   enabled: number;
   description: string;
   group_key?: string;
@@ -36,6 +36,10 @@ type Model = {
   sell_input_price?: number;
   sell_output_price?: number;
   sell_cache_hit_price?: number;
+  reference_input_price?: number;
+  reference_output_price?: number;
+  market_multiplier_input?: number | null;
+  market_multiplier_output?: number | null;
 };
 
 type ModelGroup = {
@@ -496,10 +500,10 @@ function Dashboard({
       <div className="panel savings-panel">
         <div className="panel-head">
           <div>
-            <h2>我的用量对比</h2>
-            <p>用同样的用量，直接在官方充值大概要花多少钱，对比在平台实际扣费</p>
+            <h2>花小钱办大事</h2>
+            <p>把预算花在真正需要的模型上，按量计费，用多少扣多少，不浪费。</p>
           </div>
-          <span className="badge badge-green">按官方公开参考价估算</span>
+          <span className="badge badge-green">按需使用</span>
         </div>
         {savings ? (
           <>
@@ -515,21 +519,18 @@ function Dashboard({
                 <small>已经用掉的平台余额</small>
               </div>
               <div>
-                <span>官方直充约需</span>
-                <strong>{formatCredits(savings.official_cost)}</strong>
-                <small>相同用量按官方公开价计算</small>
+                <span>累计调用</span>
+                <strong>{savings.requests.toLocaleString()}</strong>
+                <small>所有模型的调用次数</small>
               </div>
-              <div className={savings.saved >= 0 ? 'savings-good' : 'savings-bad'}>
-                <span>{savings.saved >= 0 ? '已节省' : '比官方多花'}</span>
-                <strong>{formatCredits(Math.abs(savings.saved))}</strong>
-                <small>{Math.abs(savings.saved_percent)}%</small>
+              <div>
+                <span>当前余额</span>
+                <strong>{formatCredits(savings.balance)}</strong>
+                <small>还能继续用的额度</small>
               </div>
             </div>
             <div className="muted small" style={{ marginTop: 12 }}>
-              共 {savings.requests} 次调用。官方参考价不含缓存折扣、活动价和税费，结果仅供参考。
-              {savings.saved >= 0
-                ? '同样的用量如果你直接去官方充值，大约要多花这么多。'
-                : '当前部分模型的上游成本高于官方公开价，所以这部分用量在平台更贵。'}
+              同样的预算，选对模型、按量使用，不浪费，就是花小钱办大事。
             </div>
           </>
         ) : (
@@ -1201,8 +1202,122 @@ function TutorialPage({ onNavigate }: { onNavigate: (page: string) => void }) {
               <li>创建 Key 时选了哪个分组，就只能用那个分组里的模型；选「全部分组」就都能用。</li>
             </ul>
           </div>
+          <details className="upstream-advanced" open>
+            <summary>Codex CLI 配置（已实测可用）</summary>
+            <div className="simple-tips">
+              <p>打开 Codex 配置文件：Windows 是 <code>C:\Users\你的用户名\.codex\config.toml</code>，macOS/Linux 是 <code>~/.codex/config.toml</code>。</p>
+              <p>把下面内容加进去；如果原来已经有别的 provider，只追加这段，不要删掉原有配置。</p>
+              <pre className="code-block">
+{`model = "deepseek-flash"
+model_provider = "ikapi"
+model_reasoning_effort = "low"
+
+[model_providers.ikapi]
+name = "ik API"
+base_url = "${baseUrl}"
+env_key = "IK_API_KEY"
+wire_api = "responses"`}
+              </pre>
+              <p>然后在 PowerShell 设置 Key 并测试：</p>
+              <pre className="code-block">
+{`$env:IK_API_KEY = "sk-你的Key"
+codex exec --skip-git-repo-check --sandbox read-only "Reply with exactly: OK"`}
+              </pre>
+              <p>看到 Codex 回复 <code>OK</code> 就说明配置成功。提示 <code>Model metadata not found</code> 是自定义模型名的正常提示，不影响调用。</p>
+            </div>
+          </details>
+
           <details className="upstream-advanced">
-            <summary>不知道在软件哪里填？点开看常见软件位置</summary>
+            <summary>Cursor 配置</summary>
+            <div className="simple-tips">
+              <ol>
+                <li>打开 Cursor → Settings → Models</li>
+                <li>OpenAI API Key 填平台创建的 <code>sk-</code> Key</li>
+                <li>Override OpenAI Base URL 填 <code>{baseUrl}</code></li>
+                <li>在 Models 里手动添加模型 ID，例如 <code>deepseek-flash</code></li>
+              </ol>
+            </div>
+          </details>
+
+          <details className="upstream-advanced">
+            <summary>Cline / Roo Code 配置</summary>
+            <div className="simple-tips">
+              <ol>
+                <li>API Provider 选 <strong>OpenAI Compatible</strong></li>
+                <li>Base URL 填 <code>{baseUrl}</code></li>
+                <li>API Key 填平台创建的 <code>sk-</code> Key</li>
+                <li>Model ID 填 <code>deepseek-flash</code> 或模型广场里的其他 ID</li>
+                <li>保存后先发一句「你好」测试</li>
+              </ol>
+            </div>
+          </details>
+
+          <details className="upstream-advanced">
+            <summary>Continue 配置</summary>
+            <div className="simple-tips">
+              <p>在 Continue 配置文件 <code>config.yaml</code> 里添加：</p>
+              <pre className="code-block">
+{`name: ik API
+version: 0.0.1
+schema: v1
+models:
+  - name: deepseek-flash
+    provider: openai
+    model: deepseek-flash
+    apiBase: "${baseUrl}"
+    apiKey: "sk-你的Key"`}
+              </pre>
+            </div>
+          </details>
+
+          <details className="upstream-advanced">
+            <summary>Chatbox / Cherry Studio / Open WebUI 配置</summary>
+            <div className="simple-tips">
+              <ul>
+                <li>提供商类型选：OpenAI Compatible / OpenAI 兼容</li>
+                <li>API 地址 / Base URL / API Host：<code>{baseUrl}</code></li>
+                <li>API Key：平台创建的 <code>sk-</code> Key</li>
+                <li>模型：点「获取模型」自动拉取，或手动填 <code>deepseek-flash</code></li>
+              </ul>
+            </div>
+          </details>
+
+          <details className="upstream-advanced">
+            <summary>Python / Node / curl 示例</summary>
+            <div className="simple-tips">
+              <p>Python OpenAI SDK：</p>
+              <pre className="code-block">
+{`from openai import OpenAI
+
+client = OpenAI(
+    api_key="sk-你的Key",
+    base_url="${baseUrl}",
+)
+
+resp = client.chat.completions.create(
+    model="deepseek-flash",
+    messages=[{"role": "user", "content": "你好"}],
+)
+print(resp.choices[0].message.content)`}
+              </pre>
+              <p>curl 测试：</p>
+              <pre className="code-block">
+{`curl ${baseUrl}/chat/completions \\
+  -H "Authorization: Bearer sk-你的Key" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model":"deepseek-flash","messages":[{"role":"user","content":"你好"}]}'`}
+              </pre>
+            </div>
+          </details>
+
+          <div className="simple-tips" style={{ marginTop: 12 }}>
+            <p><strong>Claude Code 说明：</strong>Claude Code 默认只认 Anthropic 官方协议，不能直接填这个 OpenAI 兼容地址。请优先使用 Codex、Cursor、Cline、Roo Code、Continue、Chatbox 等支持 OpenAI 兼容或 Responses 的客户端；如果必须用 Claude Code，需要额外安装协议转换器。</p>
+            <p><strong>模型分组：</strong>创建 Key 时选了哪个分组，就只能用那个分组里的模型。选「全部分组」则都能用。模型 ID 要和模型广场完全一致。</p>
+            <p><strong>常见报错：</strong>401 是 Key 错误；402 是余额不够；403 是 Key 分组不允许这个模型；404 是 Base URL 少写或多写了 <code>/v1</code>；502 是上游暂时不可用，稍后重试。</p>
+          </div>
+
+          <details className="upstream-advanced">
+            <summary>通用软件填写位置速查</summary>
           <div className="table-wrap" style={{ marginTop: 12 }}>
             <table className="table">
               <thead>
@@ -1339,8 +1454,7 @@ function ModelsPage({
           <div className="eyebrow">MODELS</div>
           <h1>模型广场</h1>
           <p>
-            当前可用模型共 {models.length} 个，已按系列分组。页面显示的是用户实际扣费价：
-            上游基础成本 × 1.35（含 35% 服务费）。
+            当前可用模型共 {models.length} 个，已按系列分组。页面显示平台实际扣费价与参考市场价倍数，按实际 token 用量计费。
           </p>
         </div>
         <button className="btn btn-primary" onClick={() => onNavigate('playground')}>
@@ -1386,20 +1500,23 @@ function ModelsPage({
             <p className="muted">{m.description}</p>
             <div className="price-grid">
               <div>
-                <span>输入（售价）</span>
-                <strong>{formatPrice(m.sell_input_price ?? m.input_price)}</strong>
+                <span>输入（平台价）</span>
+                <strong>{formatPrice(m.sell_input_price ?? 0)}</strong>
               </div>
               <div>
-                <span>输出（售价）</span>
-                <strong>{formatPrice(m.sell_output_price ?? m.output_price)}</strong>
+                <span>输出（平台价）</span>
+                <strong>{formatPrice(m.sell_output_price ?? 0)}</strong>
               </div>
             </div>
             <div className="model-cache">
-              缓存命中输入：{formatPrice(m.sell_cache_hit_price ?? m.cache_hit_price)}
+              缓存命中输入：{formatPrice(m.sell_cache_hit_price ?? 0)}
             </div>
             <div className="model-cache">
-              上游基础成本：{formatPrice(m.input_price)} / {formatPrice(m.output_price)} · 服务费{' '}
-              {Math.round((m.service_fee_rate ?? 0.35) * 100)}%
+              参考市场价：{formatPrice(m.reference_input_price ?? 0)} / {formatPrice(m.reference_output_price ?? 0)} · 平台参考倍率{' '}
+              {Number(m.market_multiplier_input ?? 0).toFixed(2)}x / {Number(m.market_multiplier_output ?? 0).toFixed(2)}x
+            </div>
+            <div className="model-cache">
+              参考市场价为行业零售估算，非官方统一定价；按量使用，花小钱办大事。
             </div>
             <button className="btn btn-ghost btn-block" onClick={() => onNavigate('playground')}>
               使用该模型
