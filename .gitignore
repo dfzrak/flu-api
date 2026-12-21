@@ -8,5 +8,6 @@ payment/
 *.log
 *.key
 *.pem
+ADMIN_CREDENTIALS.txt
 .env
 .env.*

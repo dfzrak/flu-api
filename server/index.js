@@ -62,6 +62,7 @@ import {
 initDb();
 
 const app = express();
+app.set('trust proxy', true);
 app.use(express.json({ limit: '4mb' }));
 
 app.use((req, res, next) => {

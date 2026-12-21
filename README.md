@@ -92,9 +92,28 @@ npm run dev
 - 其余非 chat 接口的模型（Responses/Claude/Gemini 专用接口）以及图片/视频/TTS 模型暂未接入，因为当前平台只支持 Chat Completions 计费
 - SEO：已加入 title/description/keywords、robots.txt、sitemap.xml 和静态兜底内容；要真正被搜索引擎收录，还需要公网域名 + 公网服务器 + HTTPS，并到百度/Google/Bing 提交站点
 
+## 公网访问（Tailscale Funnel，免费）
+
+当前公网地址：
+
+```text
+https://dfzrak.tail9f2358.ts.net:8443/
+```
+
+- 由 Tailscale Funnel 把本机 `127.0.0.1:8787` 暴露到公网
+- 电脑需要保持开机、联网，Tailscale 和平台服务需要运行
+- V免签仍只在本机/局域网运行，不暴露到公网
+- 公网访问后请立即修改默认管理员密码（本地 `ADMIN_CREDENTIALS.txt` 保存了当前密码）
+
+重新开启 Funnel：
+
+```powershell
+tailscale funnel --https=8443 --bg --yes 8787
+```
+
 ## 注意
 
-- 这是原型：模拟充值、不接真实支付、不包含发票/备案/生成式 AI 合规。
+- 这是原型：支付使用个人经营码/支付宝码 + V免签通知，不是微信/支付宝官方商户接口；不包含发票/备案/生成式 AI 合规。
 - 平台后端只监听 `127.0.0.1:8787`；One API 默认监听所有网卡，注意本机防火墙。
 - One API 上游令牌路径：`D:\dsh\api-relay\API_TOKEN.txt`，可在 `server/config.js` 修改。
 - 不要将 `server/data/platform.db`、API Key、管理员密码上传到公开仓库。
