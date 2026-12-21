@@ -58,9 +58,20 @@ const PREFIX_RULES = [
 export function modelGroupKey(modelId, provider = '') {
   const vendor = String(provider || '').toLowerCase();
   if (VENDOR_TO_GROUP[vendor]) return VENDOR_TO_GROUP[vendor];
-  const id = String(modelId || '').toLowerCase();
+  const raw = String(modelId || '').toLowerCase();
+  const id = raw.replace(/^(coding-|cc-|azure-|ahm-|aihubmix-|alicloud-|deepinfra-|nvidia-)/, '');
   for (const [group, prefixes] of PREFIX_RULES) {
-    if (prefixes.some((p) => id === p || id.startsWith(`${p}-`) || id.startsWith(`${p}.`) || (p.length > 3 && id.startsWith(p)))) {
+    if (
+      prefixes.some(
+        (p) =>
+          id === p ||
+          id.startsWith(`${p}-`) ||
+          id.startsWith(`${p}.`) ||
+          id.startsWith(`${p}/`) ||
+          (p === 'hy' && /^hy\d/.test(id)) ||
+          (p.length > 3 && id.startsWith(p))
+      )
+    ) {
       return group;
     }
   }

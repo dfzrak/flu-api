@@ -1,6 +1,8 @@
 import { initDb, upsertImportedModel, db } from './db.js';
 import { FX_USD_CNY, SERVICE_FEE_RATE } from './config.js';
 import { chineseModelDescription } from './model-names.js';
+import { RETENTION_BY_GROUP, KEEP_MODELS, ALIAS_MODELS } from './model-retention.js';
+import { modelGroupKey } from './model-groups.js';
 
 initDb();
 
@@ -30,8 +32,19 @@ const models = (payload.data || []).filter((m) => {
   if (m.retire_stage === 'deprecated') return false;
   if (!String(m.types || '').split(',').includes('llm')) return false;
   const endpoints = String(m.endpoints || '');
-  return !endpoints || endpoints.split(',').includes('chat_completions');
+  if (endpoints && !endpoints.split(',').includes('chat_completions')) return false;
+  return KEEP_MODELS.has(m.model_id);
 });
+
+const foundIds = new Set(models.map((m) => m.model_id));
+const missing = [...KEEP_MODELS].filter((id) => !foundIds.has(id));
+const wrongGroup = [];
+for (const m of models) {
+  const g = modelGroupKey(m.model_id, m.vendor || '');
+  if (RETENTION_BY_GROUP[g] && !RETENTION_BY_GROUP[g].includes(m.model_id)) {
+    wrongGroup.push(`${m.model_id} -> ${g}`);
+  }
+}
 
 let imported = 0;
 let skipped = 0;
@@ -66,31 +79,32 @@ for (const m of models) {
 }
 
 // 平台对外的短别名，映射到 AIHubMix 的最新 DeepSeek 模型
-const aliases = [
-  ['deepseek-flash', 'deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash'],
-  ['deepseek-v4-pro', 'deepseek-v4-pro-0813', 'DeepSeek V4 Pro'],
-];
-for (const [alias, target, displayName] of aliases) {
-  const source = byId.get(target);
+for (const [alias, config] of Object.entries(ALIAS_MODELS)) {
+  const source = byId.get(config.target);
   if (!source) continue;
   upsertImportedModel({
     ...source,
     model: alias,
-    display_name: displayName,
+    display_name: config.display_name,
     time_factor_enabled: 0,
   });
 }
 
-// 保留一个兼容别名，方便旧客户端使用
-const flash = byId.get('deepseek-v4.1-flash-1214');
-if (flash) {
-  upsertImportedModel({ ...flash, model: 'deepseek-flash', display_name: 'DeepSeek V4.1 Flash' });
+// 删除已不在保留清单里的旧模型，只留下各系列最新模型
+const keepAll = new Set([...KEEP_MODELS, ...Object.keys(ALIAS_MODELS)]);
+const existing = db.prepare('SELECT model FROM model_prices').all();
+let deleted = 0;
+for (const row of existing) {
+  if (!keepAll.has(row.model)) {
+    db.prepare('DELETE FROM model_prices WHERE model = ?').run(row.model);
+    deleted += 1;
+  }
 }
 
 const active = db.prepare('SELECT COUNT(*) AS c FROM model_prices WHERE enabled = 1').get().c;
 console.log(
-  `AIHubMix import complete: candidates=${models.length}, imported=${imported}, skipped=${skipped}, enabled_total=${active}`
+  `AIHubMix import complete: candidates=${models.length}, imported=${imported}, skipped=${skipped}, deleted_old=${deleted}, enabled_total=${active}`
 );
-console.log(
-  `FX_USD_CNY=${FX_USD_CNY}, service_fee=${SERVICE_FEE_RATE}, promo note: only absolute promotions applied`
-);
+if (missing.length) console.log(`WARNING missing retained models: ${missing.join(', ')}`);
+if (wrongGroup.length) console.log(`WARNING retention list group mismatch: ${wrongGroup.join(', ')}`);
+console.log(`FX_USD_CNY=${FX_USD_CNY}, service_fee=${SERVICE_FEE_RATE}`);

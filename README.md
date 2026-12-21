@@ -86,8 +86,9 @@ npm run dev
 ## AIHubMix 全量模型
 
 - 模型源：`https://aihubmix.com/api/v1/models`
-- 已导入：608 个 chat-compatible 活跃 LLM 模型 + `deepseek-flash` / `deepseek-v4-pro` 别名
+- 只保留各系列最新/更新中的模型，清理旧版本：规则在 `server/model-retention.js`，当前保留 71 个（69 个最新模型 + `deepseek-flash` / `deepseek-v4-pro` 两个别名）
 - 模型名保留 AIHubMix 英文原名（例如 DeepSeek V4.1 Flash、Gemini Helium），简介自动生成中文说明（能力、输入模态、上下文、最大输出、免费标记）
+- 更新模型：修改 `server/model-retention.js` 后运行 `node server/import-aihubmix.js`，会导入新模型并删除不在保留清单里的旧模型
 - AIHubMix 充值后运行 `node server/import-aihubmix.js` 和 `node server/activate-aihubmix.js`，会刷新价格并启用全部模型
 - 实时上游余额：
   - 不需要 Management Key 的方案：用模型 API Key 调用 AIHubMix `/dashboard/billing/usage` 获取累计消耗美元，管理员在面板填写「累计充值金额（美元）」，系统自动算剩余余额并按 1 USD = 7.1 元换算，每 30 秒刷新
