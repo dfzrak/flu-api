@@ -268,7 +268,7 @@ app.post('/api/payment/orders', sessionAuth, async (req, res) => {
     autoError,
     qr_url: `/api/payment/qr/${method}?order=${order.id}`,
     instructions: auto
-      ? `请使用${method === 'alipay' ? '支付宝' : '微信'}扫码，务必支付精确金额 ${order.pay_amount} 元；到账后系统自动加余额。`
+      ? `请使用${method === 'alipay' ? '支付宝' : '微信'}扫码，按识别金额 ${order.pay_amount} 元支付，到账金额也是 ¥${(Number(order.pay_amount) || 0).toFixed(2)}。`
       : `请使用${method === 'alipay' ? '支付宝' : '微信'}扫码支付 ${order.amount} 元。自动监听暂不可用，请付款后提交凭证由管理员确认。`,
   });
 });

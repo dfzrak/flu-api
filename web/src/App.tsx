@@ -794,7 +794,7 @@ function WalletPage({
           <div className="panel-head">
             <div>
               <h2>订单 #{order.id} · {order.pay_amount || order.amount} 元</h2>
-              <p>请使用{order.method === 'alipay' ? '支付宝' : '微信'}扫码支付，务必输入精确金额</p>
+              <p>请使用{order.method === 'alipay' ? '支付宝' : '微信'}扫码，按页面显示的识别金额支付</p>
             </div>
             <span className={`badge ${order.status === 'paid' ? 'badge-green' : 'badge-blue'}`}>
               {orderStatusText(order.status)}
@@ -810,7 +810,7 @@ function WalletPage({
               <p>支付金额：<strong>{order.pay_amount || order.amount} 元</strong></p>
               <p>到账金额：<strong>{formatCredits(order.credits)}</strong></p>
               <p className="muted">
-                请务必输入精确金额，多一分少一分都不会自动匹配。付款后系统会自动到账，无需管理员确认。
+                需要按识别金额精确付款，到账金额等于实际支付金额。付款后自动到账；若自动匹配未成功，可提交付款凭证由管理员确认。
               </p>
               <label className="field">
                 <span>付款备注 / 转账单号</span>

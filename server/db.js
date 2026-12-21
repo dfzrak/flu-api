@@ -471,7 +471,12 @@ export function createPaymentOrder(userId, amountYuan, credits, method) {
 }
 
 export function updatePaymentOrderPayAmount(id, payAmount) {
-  db.prepare('UPDATE payment_orders SET pay_amount = ? WHERE id = ?').run(Number(payAmount), Number(id));
+  const pay = Math.round(Number(payAmount) * 100) / 100;
+  db.prepare('UPDATE payment_orders SET pay_amount = ?, credits = ? WHERE id = ?').run(
+    pay,
+    Math.round(pay * 100),
+    Number(id)
+  );
   return getPaymentOrder(id);
 }
 
@@ -529,8 +534,9 @@ export function confirmPaymentOrder(id, adminId) {
       error.code = 'INVALID_STATUS';
       throw error;
     }
+    const credits = Math.round(Number(order.pay_amount || order.amount) * 100);
     const wallet = getWallet(order.user_id);
-    const next = Number(wallet.balance) + Number(order.credits);
+    const next = Number(wallet.balance) + credits;
     db.prepare('UPDATE wallets SET balance = ?, updated_at = ? WHERE user_id = ?').run(
       next,
       now(),
@@ -539,10 +545,10 @@ export function confirmPaymentOrder(id, adminId) {
     db.prepare(
       `INSERT INTO wallet_transactions (user_id, type, amount, balance_after, note, created_at)
        VALUES (?, 'recharge', ?, ?, ?, ?)`
-    ).run(order.user_id, order.credits, next, `充值订单 #${order.id}（${order.method}）`, now());
+    ).run(order.user_id, credits, next, `充值订单 #${order.id}（${order.method}）`, now());
     db.prepare(
-      `UPDATE payment_orders SET status = 'paid', reviewed_at = ?, reviewed_by = ? WHERE id = ?`
-    ).run(now(), adminId, Number(id));
+      `UPDATE payment_orders SET status = 'paid', credits = ?, reviewed_at = ?, reviewed_by = ? WHERE id = ?`
+    ).run(credits, now(), adminId, Number(id));
     db.exec('COMMIT');
     return { order: getPaymentOrder(id), balance: next };
   } catch (error) {
