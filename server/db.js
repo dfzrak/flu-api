@@ -116,6 +116,13 @@ export function initDb() {
   ensureColumn('api_keys', 'model_group', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('model_prices', 'official_input_price', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('model_prices', 'official_output_price', 'REAL NOT NULL DEFAULT 0');
+
+  // 用户名大小写不敏感唯一，防止 Admin / admin 并存
+  try {
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_nocase ON users(username COLLATE NOCASE)');
+  } catch (error) {
+    console.error('[db] 无法创建用户名唯一索引，存在重复用户名，请先清理：', error.message);
+  }
   seedModels();
   seedAdmin();
 }
@@ -188,7 +195,7 @@ function seedAdmin() {
 }
 
 export function findUserByUsername(username) {
-  return db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  return db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').get(String(username || '').trim());
 }
 
 export function findUserById(id) {
@@ -197,6 +204,7 @@ export function findUserById(id) {
 
 export function createUser(username, passwordHash) {
   const createdAt = now();
+  const normalizedUsername = String(username || '').trim().toLowerCase();
   db.exec('BEGIN IMMEDIATE');
   try {
     const result = db
@@ -204,7 +212,7 @@ export function createUser(username, passwordHash) {
         `INSERT INTO users (username, password_hash, role, status, created_at)
          VALUES (?, ?, 'user', 1, ?)`
       )
-      .run(username, passwordHash, createdAt);
+      .run(normalizedUsername, passwordHash, createdAt);
     const userId = Number(result.lastInsertRowid);
     db.prepare('INSERT INTO wallets (user_id, balance, updated_at) VALUES (?, 0, ?)').run(
       userId,
@@ -221,12 +229,20 @@ export function createUser(username, passwordHash) {
 export function createSession(userId, days = 7) {
   const token = generateSessionToken();
   const expiresAt = now() + days * 24 * 3600 * 1000;
+  deleteExpiredSessions();
   db.prepare('INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)').run(
     token,
     userId,
     expiresAt,
     now()
   );
+  // 单个账号最多保留最近 5 个有效会话，防止会话表无限增长
+  const stale = db
+    .prepare(
+      `SELECT token FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT -1 OFFSET 5`
+    )
+    .all(userId);
+  for (const row of stale) deleteSession(row.token);
   return token;
 }
 

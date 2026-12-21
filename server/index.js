@@ -112,6 +112,9 @@ setInterval(() => {
   for (const [key, bucket] of rateBuckets) {
     if (now > bucket.reset) rateBuckets.delete(key);
   }
+  for (const [key, failure] of loginFailures) {
+    if (now > failure.reset) loginFailures.delete(key);
+  }
 }, 60000).unref();
 
 app.use((req, res, next) => {
@@ -149,6 +152,17 @@ app.use((req, res, next) => {
     }
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
+// 防止跨站请求伪造：浏览器发起的写操作必须来自本站
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/api') || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const origin = req.headers.origin;
+  if (!origin) return next(); // 非浏览器客户端（curl/服务端）不带 Origin
+  const ownOrigin = `${req.protocol}://${req.get('host')}`;
+  const allowed = origin === ownOrigin || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  if (!allowed) return sendError(res, 403, '来源校验失败');
   next();
 });
 
@@ -204,17 +218,18 @@ app.post('/api/auth/register', (req, res) => {
     return sendError(res, 429, '注册过于频繁，请稍后再试');
   }
   const { username, password } = req.body || {};
-  if (!/^[a-zA-Z0-9_]{3,20}$/.test(String(username || ''))) {
-    return sendError(res, 400, '用户名需为 3-20 位字母、数字或下划线');
+  const normalizedUsername = String(username || '').trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,20}$/.test(normalizedUsername)) {
+    return sendError(res, 400, '用户名需为 3-20 位字母、数字或下划线，且不区分大小写');
   }
-  if (String(password || '').length < 6) {
-    return sendError(res, 400, '密码至少 6 位');
+  if (String(password || '').length < 8 || String(password || '').length > 128) {
+    return sendError(res, 400, '密码长度需为 8-128 位');
   }
-  if (findUserByUsername(username)) {
+  if (findUserByUsername(normalizedUsername)) {
     return sendError(res, 409, '用户名已存在');
   }
   try {
-    const user = createUser(username, hashPassword(password));
+    const user = createUser(normalizedUsername, hashPassword(password));
     const token = createSession(user.id);
     setSessionCookie(res, token);
     res.json({ success: true, user: publicUser(user) });
@@ -266,8 +281,8 @@ app.post('/api/auth/change-password', sessionAuth, (req, res) => {
   if (!verifyPassword(String(oldPassword || ''), req.user.password_hash)) {
     return sendError(res, 400, '当前密码不正确');
   }
-  if (String(newPassword || '').length < 6) {
-    return sendError(res, 400, '新密码至少 6 位');
+  if (String(newPassword || '').length < 8 || String(newPassword || '').length > 128) {
+    return sendError(res, 400, '新密码长度需为 8-128 位');
   }
   updateUserPassword(req.user.id, hashPassword(String(newPassword)));
   res.json({ success: true });
@@ -985,8 +1000,11 @@ app.use((err, req, res, next) => {
 
 setInterval(deleteExpiredSessions, 3600 * 1000).unref();
 
-app.listen(PORT, '127.0.0.1', () => {
+const server = app.listen(PORT, '127.0.0.1', () => {
   console.log(`AI platform server running at http://127.0.0.1:${PORT}`);
   console.log(`One API upstream: ${ONEAPI_BASE}`);
   console.log(`Default admin: admin / ${ADMIN_PASSWORD}`);
 });
+server.headersTimeout = 20000;
+server.requestTimeout = 60000;
+server.keepAliveTimeout = 5000;

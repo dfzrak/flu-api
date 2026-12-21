@@ -386,7 +386,7 @@ function AuthPage({ onAuth }: { onAuth: () => Promise<void> }) {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="至少 6 位"
+              placeholder="至少 8 位"
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
             />
           </label>
@@ -412,7 +412,11 @@ function AuthPage({ onAuth }: { onAuth: () => Promise<void> }) {
             </>
           )}
         </div>
-        <div className="auth-tip">首次登录后请在「安全设置」中修改默认密码。</div>
+        <div className="auth-tip">
+          首次登录后请在「安全设置」中修改默认密码。
+          <br />
+          AI 模型服务来自 AIHubMix
+        </div>
       </div>
     </div>
   );
@@ -651,7 +655,7 @@ function ChangePasswordPanel() {
             type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="至少 6 位"
+            placeholder="至少 8 位"
             autoComplete="new-password"
           />
         </label>

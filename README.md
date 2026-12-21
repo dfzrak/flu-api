@@ -18,7 +18,7 @@
 1. 先确保 One API 已启动：桌面「One API 中转站」快捷方式，监听 `127.0.0.1:3000`。
 2. 双击桌面「AI 集合平台」快捷方式，或 `start-platform.bat`。
 3. 浏览器打开：`http://127.0.0.1:8787`
-4. 默认管理员：`admin / admin123456`（首次登录后请修改）。
+4. 管理员账号：`admin`，密码以本地 `ADMIN_CREDENTIALS.txt` 为准（首次部署默认密码请立即修改）。
 
 ## 客户端调用
 
@@ -99,6 +99,24 @@ npm run dev
 - 定价策略：AIHubMix 模型按基础成本价 + 35% 服务费，模型广场显示用户实际扣费价（`sell_input_price` / `sell_output_price`）
 - 其余非 chat 接口的模型（Responses/Claude/Gemini 专用接口）以及图片/视频/TTS 模型暂未接入，因为当前平台只支持 Chat Completions 计费
 - SEO：已加入 title/description/keywords、robots.txt、sitemap.xml 和静态兜底内容；要真正被搜索引擎收录，还需要公网域名 + 公网服务器 + HTTPS，并到百度/Google/Bing 提交站点
+
+## Logo
+
+- `web/public/logo.png`：ik API logo（中分头发型灵感），已作为网站 favicon 和登录页来源说明使用
+- 桌面副本：`C:\Users\62516\Desktop\ik-api-logo.png`、`ik-api-logo-512.png`
+- 生成脚本：`ops/make-logo.py`
+
+## 安全加固记录
+
+- 用户名大小写不敏感唯一索引：`Admin`、`admin` 不能同时注册
+- 注册用户名统一转小写，登录不区分大小写
+- 密码长度要求 8–128 位
+- 每个账号最多保留最近 5 个有效会话，过期会话自动清理
+- 登录失败 8 次锁定 15 分钟；注册每小时每 IP 限 10 次；全局限流和 `/v1` 限流
+- 写操作 Origin 校验防 CSRF；API 使用 SameSite Cookie + 登录后 HTTPS Secure
+- 安全响应头、CSP、危险路径拦截、请求体上限、请求超时
+- 看门狗计划任务每 2 分钟巡检 3000/8080/8787 和 Tailscale Funnel
+- 每日 03:30 自动数据库备份，保留 14 份
 
 ## 公网访问（Tailscale Funnel，免费）
 
