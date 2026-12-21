@@ -10,5 +10,8 @@ payment/
 *.pem
 ADMIN_CREDENTIALS.txt
 indexnow.key
+backups/
+ops/*.log
+ops/*.old.log
 .env
 .env.*

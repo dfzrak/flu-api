@@ -115,6 +115,22 @@ https://dfzrak.tail9f2358.ts.net:8443/
 tailscale funnel --https=8443 --bg --yes 8787
 ```
 
+## 模型分组与 API Key 限制
+
+- 模型广场按系列分组：DeepSeek、OpenAI GPT、Claude、Gemini、Qwen、GLM、Kimi、MiniMax、豆包、文心、混元、MiMo、Llama/Muse、Mistral、Grok 等
+- 创建 API Key 时可选择「可用模型分组」；不选表示全部分组
+- 分组 Key 调用 `GET /v1/models` 只返回该分组模型；调用其他分组的模型返回 403
+- 教程页包含通用 Agent 配置说明（Chatbox / Cherry Studio / Cursor / Cline / Dify / OpenAI SDK 等 OpenAI 兼容客户端）
+
+## 运维、安全与长期运行
+
+- 看门狗：`ops/watchdog.ps1` 每 2 分钟由计划任务 `ikAPI-Watchdog` 执行，检查 3000 / 8080 / 8787 及 Tailscale Funnel，挂了自动拉起
+- 登录自启动：开始菜单启动文件夹 `ikAPI-watchdog.vbs`
+- 每日备份：计划任务 `ikAPI-Backup` 每天 03:30 执行 `ops/backup.bat`，`VACUUM INTO` 备份到 `backups/`，保留 14 份
+- 安全防护：安全响应头 + CSP、危险路径拦截、登录失败锁定（8 次 / 15 分钟）、注册限流、全局请求限流、API 限流（/v1 300 次/分钟）、CORS 限制、Secure Cookie（HTTPS 下）、请求体 4MB 上限
+- 健康检查：`GET /api/health`
+- 管理员密码保存在本地 `ADMIN_CREDENTIALS.txt`，不要上传或外传
+
 ## 注意
 
 - 这是原型：支付使用个人经营码/支付宝码 + V免签通知，不是微信/支付宝官方商户接口；不包含发票/备案/生成式 AI 合规。

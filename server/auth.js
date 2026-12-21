@@ -49,12 +49,14 @@ export function parseCookies(req) {
 }
 
 export function setSessionCookie(res, token, maxAgeSeconds = 7 * 24 * 3600) {
+  const secure = res.req?.secure ? '; Secure' : '';
   res.setHeader(
     'Set-Cookie',
-    `platform_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`
+    `platform_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`
   );
 }
 
 export function clearSessionCookie(res) {
-  res.setHeader('Set-Cookie', 'platform_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+  const secure = res.req?.secure ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `platform_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
 }

@@ -113,6 +113,7 @@ export function initDb() {
   ensureColumn('model_prices', 'service_fee_rate', 'REAL NOT NULL DEFAULT 0.2');
   ensureColumn('usage_logs', 'provider_cost', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('payment_orders', 'pay_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('api_keys', 'model_group', "TEXT NOT NULL DEFAULT ''");
   seedModels();
   seedAdmin();
 }
@@ -341,19 +342,19 @@ export function upsertImportedModel({ model, display_name, provider, input_price
 export function listApiKeys(userId) {
   return db
     .prepare(
-      `SELECT id, name, key_prefix, status, quota, used_quota, allowed_models, created_at, last_used_at
+      `SELECT id, name, key_prefix, status, quota, used_quota, allowed_models, model_group, created_at, last_used_at
        FROM api_keys WHERE user_id = ? ORDER BY id DESC`
     )
     .all(userId);
 }
 
-export function createApiKey(userId, name, quota, allowedModels, keyHash, keyPrefix) {
+export function createApiKey(userId, name, quota, allowedModels, keyHash, keyPrefix, modelGroup = '') {
   const result = db
     .prepare(
-      `INSERT INTO api_keys (user_id, name, key_hash, key_prefix, status, quota, used_quota, allowed_models, created_at)
-       VALUES (?, ?, ?, ?, 1, ?, 0, ?, ?)`
+      `INSERT INTO api_keys (user_id, name, key_hash, key_prefix, status, quota, used_quota, allowed_models, model_group, created_at)
+       VALUES (?, ?, ?, ?, 1, ?, 0, ?, ?, ?)`
     )
-    .run(userId, name, keyHash, keyPrefix, Number(quota) || 0, allowedModels || '', now());
+    .run(userId, name, keyHash, keyPrefix, Number(quota) || 0, allowedModels || '', modelGroup || '', now());
   return Number(result.lastInsertRowid);
 }
 

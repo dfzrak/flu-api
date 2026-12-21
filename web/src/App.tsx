@@ -30,6 +30,13 @@ type Model = {
   cache_hit_price: number;
   enabled: number;
   description: string;
+  group_key?: string;
+  group_name?: string;
+};
+
+type ModelGroup = {
+  key: string;
+  name: string;
 };
 
 type KeyRow = {
@@ -40,6 +47,7 @@ type KeyRow = {
   quota: number;
   used_quota: number;
   allowed_models: string;
+  model_group?: string;
   created_at: number;
   last_used_at: number | null;
 };
@@ -143,6 +151,7 @@ function NavIcon({ name }: { name: string }) {
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [models, setModels] = useState<Model[]>([]);
+  const [groups, setGroups] = useState<ModelGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState('dashboard');
   const [toast, setToast] = useState('');
@@ -166,8 +175,9 @@ export default function App() {
 
   const refreshModels = async () => {
     try {
-      const data = await api<{ models: Model[] }>('/api/models');
+      const data = await api<{ models: Model[]; groups?: ModelGroup[] }>('/api/models');
       setModels(data.models || []);
+      setGroups(data.groups || []);
     } catch {
       // ignore
     }
@@ -287,9 +297,9 @@ export default function App() {
             <WalletPage me={me} onRefresh={refreshMe} notify={notify} />
           )}
           {page === 'models' && (
-            <ModelsPage models={models} onNavigate={setPage} />
+            <ModelsPage models={models} groups={groups} onNavigate={setPage} />
           )}
-          {page === 'keys' && <KeysPage notify={notify} />}
+          {page === 'keys' && <KeysPage models={models} groups={groups} notify={notify} />}
           {page === 'playground' && (
             <PlaygroundPage models={models} onRefresh={refreshMe} />
           )}
@@ -1092,12 +1102,12 @@ function TutorialPage({ onNavigate }: { onNavigate: (page: string) => void }) {
     {
       title: '3. 创建并复制 API Key',
       image: '/tutorial/step3-key.svg',
-      body: '进入「API Key」，填写名称并创建。Key 只显示一次，创建后立即复制保存。注意：只有账户余额大于 0 时，Key 才能成功调用模型。',
+      body: '进入「API Key」，填写名称、额度，并选择「可用模型分组」（例如 DeepSeek 系列）。Key 只显示一次，创建后立即复制保存。注意：只有账户余额大于 0 时，Key 才能成功调用模型。',
     },
     {
       title: '4. 用 API Base + Key 调用模型',
       image: '/tutorial/step4-api.svg',
-      body: '客户端使用 OpenAI 兼容格式，API Base 使用下面地址，Authorization 填 Bearer + 你的 Key，model 填模型广场中的模型 ID，例如 deepseek-flash。',
+      body: '客户端使用 OpenAI 兼容格式，API Base 使用下面地址，Authorization 填 Bearer + 你的 Key，model 填该 Key 分组内的模型 ID，例如 deepseek-flash 或 deepseek-v4-pro。',
     },
   ];
 
@@ -1139,6 +1149,91 @@ function TutorialPage({ onNavigate }: { onNavigate: (page: string) => void }) {
       <div className="panel">
         <div className="panel-head">
           <div>
+            <h2>通用 Agent / 客户端配置</h2>
+            <p>凡是支持 OpenAI 兼容接口的 Agent、IDE 插件和聊天客户端，都只需要填写 3 项</p>
+          </div>
+        </div>
+        <div className="tutorial-faq">
+          <div className="endpoint-list">
+            <div>
+              <span>Base URL / API Host</span>
+              <code>{baseUrl}</code>
+            </div>
+            <div>
+              <span>API Key</span>
+              <code>平台「API Key」页面创建的 sk- 开头的 Key</code>
+            </div>
+            <div>
+              <span>模型 / Model ID</span>
+              <code>该 Key 所属分组内的模型 ID，模型广场可复制</code>
+            </div>
+          </div>
+          <div className="table-wrap" style={{ marginTop: 16 }}>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Agent / 客户端</th>
+                  <th>提供商类型</th>
+                  <th>Base URL 填写位置</th>
+                  <th>模型设置</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Chatbox / Cherry Studio / NextChat</td>
+                  <td>OpenAI 或 OpenAI Compatible</td>
+                  <td>API Host / Base URL 填 {baseUrl}</td>
+                  <td>点击获取模型（/v1/models）或手动添加模型 ID</td>
+                </tr>
+                <tr>
+                  <td>LobeChat / Open WebUI</td>
+                  <td>OpenAI 兼容</td>
+                  <td>API 地址填 {baseUrl}</td>
+                  <td>自动拉取 /v1/models 或手动填模型 ID</td>
+                </tr>
+                <tr>
+                  <td>Cursor</td>
+                  <td>OpenAI API Key</td>
+                  <td>Settings → Models → Override OpenAI Base URL 填 {baseUrl}</td>
+                  <td>在 Models 中添加分组内的模型 ID</td>
+                </tr>
+                <tr>
+                  <td>Cline / Roo Code / Continue</td>
+                  <td>OpenAI Compatible</td>
+                  <td>Base URL 填 {baseUrl}</td>
+                  <td>填模型 ID；支持拉取列表时只显示 Key 分组内模型</td>
+                </tr>
+                <tr>
+                  <td>Dify / n8n / LangChain / OpenAI SDK</td>
+                  <td>OpenAI 兼容模型 / OpenAI API</td>
+                  <td>base_url / API Base 填 {baseUrl}</td>
+                  <td>model 填该 Key 分组内的模型 ID</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p style={{ marginTop: 14 }}>
+            <strong>分组限制：</strong>创建 API Key 时如果选择了「可用模型分组」，该 Key 调用
+            <code>/v1/models</code> 只会返回这个分组里的模型，用其他分组的模型调用
+            <code>/v1/chat/completions</code> 会返回 403；不选分组则可以使用全部分组。支持自动拉取模型列表的
+            Agent 会直接只显示该分组的可用模型。
+          </p>
+          <p>
+            <strong>协议说明：</strong>本平台提供 OpenAI 兼容的
+            <code>/v1/chat/completions</code>、<code>/v1/models</code> 接口。上面列出的客户端都可用。
+            Claude Code、Gemini CLI 这类只支持 Anthropic / Gemini 原生协议的 Agent，直接填本平台地址不能用，需要客户端本身支持 OpenAI 兼容配置，或使用协议转换工具（如 LiteLLM、Claude Code Router）。
+          </p>
+          <p>创建 Key 后可以先用下面命令确认该 Key 的可用模型：</p>
+          <pre className="code-block">
+{`curl ${baseUrl}/models \\
+  -H "Authorization: Bearer sk-你的Key"`}
+          </pre>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
             <h2>为什么创建了 Key 还不能用？</h2>
             <p>最常见的原因是账户余额为 0，或者余额充值还没有确认到账。</p>
           </div>
@@ -1168,15 +1263,41 @@ function TutorialPage({ onNavigate }: { onNavigate: (page: string) => void }) {
   );
 }
 
-function ModelsPage({ models, onNavigate }: { models: Model[]; onNavigate: (p: string) => void }) {
+function ModelsPage({
+  models,
+  groups,
+  onNavigate,
+}: {
+  models: Model[];
+  groups: ModelGroup[];
+  onNavigate: (p: string) => void;
+}) {
   const [query, setQuery] = useState('');
+  const [activeGroup, setActiveGroup] = useState('all');
+
+  const counts = useMemo(() => {
+    const map: Record<string, number> = { all: models.length };
+    for (const m of models) {
+      const key = m.group_key || 'other';
+      map[key] = (map[key] || 0) + 1;
+    }
+    return map;
+  }, [models]);
+
+  const visibleGroups = useMemo(() => {
+    return groups.filter((g) => counts[g.key] > 0);
+  }, [groups, counts]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return models;
-    return models.filter((m) =>
-      `${m.model} ${m.display_name} ${m.provider} ${m.description}`.toLowerCase().includes(q)
-    );
-  }, [models, query]);
+    return models.filter((m) => {
+      if (activeGroup !== 'all' && (m.group_key || 'other') !== activeGroup) return false;
+      if (!q) return true;
+      return `${m.model} ${m.display_name} ${m.provider} ${m.description} ${m.group_name || ''}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [models, query, activeGroup]);
 
   return (
     <div className="page-stack">
@@ -1184,17 +1305,38 @@ function ModelsPage({ models, onNavigate }: { models: Model[]; onNavigate: (p: s
         <div>
           <div className="eyebrow">MODELS</div>
           <h1>模型广场</h1>
-          <p>当前可用模型与计费价格。共 {models.length} 个模型，可按名称搜索。</p>
+          <p>
+            当前可用模型与计费价格。共 {models.length} 个模型，已按系列分组，可按分组或名称筛选。
+          </p>
         </div>
         <button className="btn btn-primary" onClick={() => onNavigate('playground')}>
           去 Playground
         </button>
       </div>
+
+      <div className="group-tabs">
+        <button
+          className={`group-tab ${activeGroup === 'all' ? 'active' : ''}`}
+          onClick={() => setActiveGroup('all')}
+        >
+          全部分组 <span>{counts.all || 0}</span>
+        </button>
+        {visibleGroups.map((g) => (
+          <button
+            key={g.key}
+            className={`group-tab ${activeGroup === g.key ? 'active' : ''}`}
+            onClick={() => setActiveGroup(g.key)}
+          >
+            {g.name} <span>{counts[g.key] || 0}</span>
+          </button>
+        ))}
+      </div>
+
       <div className="model-search">
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索模型名称、ID 或厂商..."
+          placeholder="搜索模型名称、ID、厂商或系列..."
         />
         <span className="muted small">匹配 {filtered.length} 个</span>
       </div>
@@ -1203,7 +1345,7 @@ function ModelsPage({ models, onNavigate }: { models: Model[]; onNavigate: (p: s
           <div className="model-card" key={m.id}>
             <div className="model-card-head">
               <div className="model-logo">{m.provider.slice(0, 2).toUpperCase()}</div>
-              <span className="badge badge-green">可用</span>
+              <span className="badge badge-blue">{m.group_name || '其他模型'}</span>
             </div>
             <h2>{m.display_name}</h2>
             <div className="model-id">{m.model}</div>
@@ -1227,18 +1369,47 @@ function ModelsPage({ models, onNavigate }: { models: Model[]; onNavigate: (p: s
           </div>
         ))}
       </div>
+      {filtered.length === 0 && (
+        <div className="panel">
+          <div className="muted">当前分组下没有匹配的模型，换个关键词或分组试试。</div>
+        </div>
+      )}
     </div>
   );
 }
 
-function KeysPage({ notify }: { notify: (msg: string) => void }) {
+function KeysPage({
+  models,
+  groups,
+  notify,
+}: {
+  models: Model[];
+  groups: ModelGroup[];
+  notify: (msg: string) => void;
+}) {
   const [keys, setKeys] = useState<KeyRow[]>([]);
   const [name, setName] = useState('default');
   const [quota, setQuota] = useState('0');
+  const [modelGroup, setModelGroup] = useState('');
   const [newKey, setNewKey] = useState('');
+  const [newKeyGroup, setNewKeyGroup] = useState('');
   const [busy, setBusy] = useState(false);
   const [baseCopied, setBaseCopied] = useState(false);
   const baseUrl = `${window.location.origin}/v1`;
+
+  const groupCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const m of models) {
+      const key = m.group_key || 'other';
+      map[key] = (map[key] || 0) + 1;
+    }
+    return map;
+  }, [models]);
+
+  const groupLabel = (key?: string) => {
+    if (!key) return '全部分组';
+    return groups.find((g) => g.key === key)?.name || key;
+  };
 
   const copyBase = async () => {
     try {
@@ -1264,13 +1435,20 @@ function KeysPage({ notify }: { notify: (msg: string) => void }) {
     setBusy(true);
     setNewKey('');
     try {
-      const data = await api<{ key: { key: string } }>('/api/keys', {
+      const data = await api<{ key: { key: string; model_group?: string } }>('/api/keys', {
         method: 'POST',
-        body: JSON.stringify({ name, quota: Math.round((Number(quota) || 0) * 100), models: '' }),
+        body: JSON.stringify({
+          name,
+          quota: Math.round((Number(quota) || 0) * 100),
+          models: '',
+          modelGroup,
+        }),
       });
       setNewKey(data.key.key);
+      setNewKeyGroup(data.key.model_group || '');
       setName('default');
       setQuota('0');
+      setModelGroup('');
       await load();
     } catch (err: any) {
       notify(err.message || '创建失败');
@@ -1340,6 +1518,19 @@ function KeysPage({ notify }: { notify: (msg: string) => void }) {
               placeholder="0 = 不限"
             />
           </label>
+          <label className="field">
+            <span>可用模型分组</span>
+            <select value={modelGroup} onChange={(e) => setModelGroup(e.target.value)}>
+              <option value="">全部分组（{models.length} 个模型）</option>
+              {groups
+                .filter((g) => (groupCounts[g.key] || 0) > 0)
+                .map((g) => (
+                  <option key={g.key} value={g.key}>
+                    {g.name}（{groupCounts[g.key]} 个模型）
+                  </option>
+                ))}
+            </select>
+          </label>
           <button className="btn btn-primary" disabled={busy}>
             {busy ? '创建中...' : '创建 Key'}
           </button>
@@ -1353,6 +1544,12 @@ function KeysPage({ notify }: { notify: (msg: string) => void }) {
               </button>
             </div>
             <code>{newKey}</code>
+            <div className="muted small" style={{ marginTop: 8 }}>
+              可用模型分组：{groupLabel(newKeyGroup)}
+              {newKeyGroup
+                ? '。该 Key 调用 /v1/models 与 /v1/chat/completions 时只能访问此分组内的模型。'
+                : '。可访问模型中全部分组的模型。'}
+            </div>
           </div>
         )}
       </div>
@@ -1369,6 +1566,7 @@ function KeysPage({ notify }: { notify: (msg: string) => void }) {
             <thead>
               <tr>
                 <th>名称</th>
+                <th>模型分组</th>
                 <th>Key 前缀</th>
                 <th>已用 / 额度</th>
                 <th>创建时间</th>
@@ -1379,7 +1577,7 @@ function KeysPage({ notify }: { notify: (msg: string) => void }) {
             <tbody>
               {keys.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="empty-cell">
+                  <td colSpan={7} className="empty-cell">
                     还没有 API Key
                   </td>
                 </tr>
@@ -1387,6 +1585,11 @@ function KeysPage({ notify }: { notify: (msg: string) => void }) {
               {keys.map((k) => (
                 <tr key={k.id}>
                   <td>{k.name}</td>
+                  <td>
+                    <span className={`badge ${k.model_group ? 'badge-blue' : ''}`}>
+                      {groupLabel(k.model_group)}
+                    </span>
+                  </td>
                   <td>
                     <code>{k.key_prefix}...</code>
                   </td>

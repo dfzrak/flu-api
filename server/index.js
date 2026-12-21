@@ -64,17 +64,89 @@ import {
   AIHUBMIX_ACCESS_TOKEN_FILE,
   getAihubmixKey,
 } from './config.js';
+import { MODEL_GROUPS, isKnownGroup, modelBelongsToGroup, modelGroupKey, modelGroupName } from './model-groups.js';
 
 initDb();
 
 const app = express();
-app.set('trust proxy', true);
+app.set('trust proxy', 'loopback');
+app.disable('x-powered-by');
 app.use(express.json({ limit: '4mb' }));
 
+// --- Security middleware: headers, path blocking, rate limits ---
 app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+  );
+  next();
+});
+
+const BLOCKED_PATHS =
+  /^\/(?:\.env(?:\.|$)|\.git(?:\/|$)|\.svn(?:\/|$)|wp-admin(?:\/|$)|wp-login\.php|xmlrpc\.php|phpmyadmin(?:\/|$)|vendor\/phpunit|actuator(?:\/|$)|server-status|\.aws(?:\/|$)|\.ssh(?:\/|$)|config\.php|backup(?:\.|$))/i;
+app.use((req, res, next) => {
+  if (BLOCKED_PATHS.test(req.path)) return res.status(404).type('text/plain').send('Not Found');
+  next();
+});
+
+const rateBuckets = new Map();
+function hitRateLimit(key, windowMs, max) {
+  const now = Date.now();
+  let bucket = rateBuckets.get(key);
+  if (!bucket || now > bucket.reset) {
+    bucket = { count: 0, reset: now + windowMs };
+    rateBuckets.set(key, bucket);
+  }
+  bucket.count += 1;
+  return bucket.count > max;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, bucket] of rateBuckets) {
+    if (now > bucket.reset) rateBuckets.delete(key);
+  }
+}, 60000).unref();
+
+app.use((req, res, next) => {
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+  const isV1 = req.path.startsWith('/v1');
+  const max = isV1 ? 300 : 600;
+  if (hitRateLimit(`global:${ip}`, 60000, max)) {
+    res.setHeader('Retry-After', '60');
+    return res.status(429).json({ success: false, message: '请求过于频繁，请稍后再试' });
+  }
+  next();
+});
+
+const loginFailures = new Map();
+function loginKey(req) {
+  return `${req.ip || 'unknown'}|${String(req.body?.username || '').toLowerCase()}`;
+}
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (req.path.startsWith('/v1')) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  } else if (origin) {
+    const ownOrigin = `${req.protocol}://${req.get('host')}`;
+    const allowed =
+      origin === ownOrigin || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+    if (allowed) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    }
+  }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
@@ -126,6 +198,10 @@ function getUserStats(userId) {
 }
 
 app.post('/api/auth/register', (req, res) => {
+  const ip = req.ip || 'unknown';
+  if (hitRateLimit(`register:${ip}`, 3600000, 10)) {
+    return sendError(res, 429, '注册过于频繁，请稍后再试');
+  }
   const { username, password } = req.body || {};
   if (!/^[a-zA-Z0-9_]{3,20}$/.test(String(username || ''))) {
     return sendError(res, 400, '用户名需为 3-20 位字母、数字或下划线');
@@ -147,15 +223,34 @@ app.post('/api/auth/register', (req, res) => {
 });
 
 app.post('/api/auth/login', (req, res) => {
+  const key = loginKey(req);
+  const now = Date.now();
+  const failure = loginFailures.get(key);
+  if (failure && failure.reset > now && failure.count >= 8) {
+    return sendError(res, 429, '登录失败次数过多，请 15 分钟后再试');
+  }
   const { username, password } = req.body || {};
   const user = findUserByUsername(String(username || ''));
   if (!user || !verifyPassword(String(password || ''), user.password_hash)) {
+    const current = failure && failure.reset > now ? failure : { count: 0, reset: now + 15 * 60 * 1000 };
+    current.count += 1;
+    loginFailures.set(key, current);
     return sendError(res, 401, '用户名或密码错误');
   }
   if (user.status !== 1) return sendError(res, 403, '账号已被禁用');
+  loginFailures.delete(key);
   const token = createSession(user.id);
   setSessionCookie(res, token);
   res.json({ success: true, user: publicUser(user) });
+});
+
+app.get('/api/health', (req, res) => {
+  try {
+    db.prepare('SELECT 1').get();
+    res.json({ success: true, status: 'ok', time: Date.now() });
+  } catch (error) {
+    res.status(503).json({ success: false, status: 'degraded', message: error.message });
+  }
 });
 
 app.post('/api/auth/logout', (req, res) => {
@@ -187,8 +282,15 @@ app.get('/api/me', sessionAuth, (req, res) => {
   });
 });
 
+function withModelGroups(models) {
+  return models.map((m) => {
+    const groupKey = modelGroupKey(m.model, m.provider);
+    return { ...m, group_key: groupKey, group_name: modelGroupName(groupKey) };
+  });
+}
+
 app.get('/api/models', (req, res) => {
-  res.json({ success: true, models: listModels(true) });
+  res.json({ success: true, models: withModelGroups(listModels(true)), groups: MODEL_GROUPS });
 });
 
 app.get('/api/wallet', sessionAuth, (req, res) => {
@@ -339,16 +441,28 @@ app.get('/api/keys', sessionAuth, (req, res) => {
 });
 
 app.post('/api/keys', sessionAuth, (req, res) => {
-  const { name, quota, models } = req.body || {};
+  const { name, quota, models, modelGroup, group } = req.body || {};
   const keyName = String(name || 'default').trim().slice(0, 30) || 'default';
+  const groupKey = String(modelGroup ?? group ?? '').trim();
+  if (!isKnownGroup(groupKey)) {
+    return sendError(res, 400, '未知的模型分组');
+  }
   const key = generateApiKey();
   const keyHash = hashApiKey(key);
   const keyPrefix = key.slice(0, 12);
   const allowedModels = Array.isArray(models) ? models.join(',') : String(models || '');
-  const id = createApiKey(req.user.id, keyName, Number(quota) || 0, allowedModels, keyHash, keyPrefix);
+  const id = createApiKey(
+    req.user.id,
+    keyName,
+    Number(quota) || 0,
+    allowedModels,
+    keyHash,
+    keyPrefix,
+    groupKey
+  );
   res.json({
     success: true,
-    key: { id, name: keyName, key, key_prefix: keyPrefix },
+    key: { id, name: keyName, key, key_prefix: keyPrefix, model_group: groupKey },
   });
 });
 
@@ -437,6 +551,13 @@ async function handleChat(req, res, context) {
 
   if (context.allowedModels && !context.allowedModels.split(',').includes(modelName)) {
     return sendError(res, 403, '当前 API Key 不允许使用该模型');
+  }
+  if (context.modelGroup && !modelBelongsToGroup(model, context.modelGroup)) {
+    return sendError(
+      res,
+      403,
+      `当前 API Key 仅允许使用「${modelGroupName(context.modelGroup)}」中的模型`
+    );
   }
   const wallet = getWallet(context.userId);
   if (Number(wallet.balance) <= 0) return sendError(res, 402, '余额不足，请先充值');
@@ -599,6 +720,7 @@ app.post('/v1/chat/completions', apiKeyAuth, async (req, res) => {
       userId: req.apiKey.user_id,
       apiKeyId: req.apiKey.id,
       allowedModels: req.apiKey.allowed_models || '',
+      modelGroup: req.apiKey.model_group || '',
     });
   } catch (error) {
     console.error('[v1] error:', error);
@@ -609,6 +731,7 @@ app.post('/v1/chat/completions', apiKeyAuth, async (req, res) => {
 app.get('/v1/models', apiKeyAuth, (req, res) => {
   const models = listModels(true)
     .filter((m) => !req.apiKey.allowed_models || req.apiKey.allowed_models.split(',').includes(m.model))
+    .filter((m) => !req.apiKey.model_group || modelBelongsToGroup(m, req.apiKey.model_group))
     .map((m) => ({ id: m.model, object: 'model', created: 0, owned_by: m.provider }));
   res.json({ object: 'list', data: models });
 });
