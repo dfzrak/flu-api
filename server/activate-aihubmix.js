@@ -5,7 +5,7 @@ const ONEApi = 'http://127.0.0.1:3000';
 const credentialsPath = 'D:\\dsh\\api-relay\\ADMIN_CREDENTIALS.txt';
 const aihubmixKeyPath = 'D:\\dsh\\api-relay\\aihubmix.key';
 
-const cred = fs.readFileSync(credentialsPath, 'utf8');
+const cred = fs.readFileSync(credentialsPath, 'utf8').replace(/^\uFEFF/, '');
 const username = cred.match(/^username=(.*)$/m)?.[1]?.trim();
 const password = cred.match(/^password=(.*)$/m)?.[1]?.trim();
 const key = fs.readFileSync(aihubmixKeyPath, 'utf8').trim();
