@@ -123,6 +123,12 @@ npm run dev
 当前公网地址：
 
 ```text
+https://dfzrak.tail9f2358.ts.net/
+```
+
+备用端口地址（同样可用）：
+
+```text
 https://dfzrak.tail9f2358.ts.net:8443/
 ```
 
@@ -134,6 +140,7 @@ https://dfzrak.tail9f2358.ts.net:8443/
 重新开启 Funnel：
 
 ```powershell
+tailscale funnel --https=443 --bg --yes 8787
 tailscale funnel --https=8443 --bg --yes 8787
 ```
 

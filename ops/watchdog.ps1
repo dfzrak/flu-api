@@ -21,6 +21,10 @@ function Invoke-TailscaleFunnel() {
   $tail = 'C:\Program Files\Tailscale\tailscale.exe'
   if (-not (Test-Path $tail)) { return }
   $status = & $tail funnel status 2>&1 | Out-String
+  if ($status -notmatch 'https://[^\s]+ \(Funnel on\)') {
+    Write-Log 'Tailscale Funnel 443 not configured, reapplying'
+    & $tail funnel --https=443 --bg --yes 8787 2>&1 | Out-Null
+  }
   if ($status -notmatch ':8443' -or $status -notmatch 'Funnel on' -or $status -notmatch '127\.0\.0\.1:8787') {
     Write-Log 'Tailscale Funnel not configured for 8787, reapplying'
     & $tail funnel --https=8443 --bg --yes 8787 2>&1 | Out-Null
