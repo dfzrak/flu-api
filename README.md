@@ -90,10 +90,13 @@ npm run dev
 - 模型名保留 AIHubMix 英文原名（例如 DeepSeek V4.1 Flash、Gemini Helium），简介自动生成中文说明（能力、输入模态、上下文、最大输出、免费标记）
 - 更新模型：修改 `server/model-retention.js` 后运行 `node server/import-aihubmix.js`，会导入新模型并删除不在保留清单里的旧模型
 - AIHubMix 充值后运行 `node server/import-aihubmix.js` 和 `node server/activate-aihubmix.js`，会刷新价格并启用全部模型
-- 实时上游余额：
-  - 不需要 Management Key 的方案：用模型 API Key 调用 AIHubMix `/dashboard/billing/usage` 获取累计消耗美元，管理员在面板填写「累计充值金额（美元）」，系统自动算剩余余额并按 1 USD = 7.1 元换算，每 30 秒刷新
-  - 如果以后有 Management Key（fd 开头），可在面板「高级」中保存，改为直连 `/api/user/self` 查询账户余额
-- 定价策略：AIHubMix 模型按基础成本价（不依赖限时优惠）+ 35% 服务费，限时优惠期间多出的折扣作为额外利润；DeepSeek 官方上游维持按官方均价 + 20% 服务费
+- 上游成本预算（全自动，无需手动填金额）：
+  - 用模型 API Key 调用 AIHubMix `/dashboard/billing/usage` 获取累计消耗美元
+  - 自动读取平台 `payment_orders` 已到账充值总额，按「已收款 ÷ 1.35 = 应留上游成本」计算预算，再减去 AIHubMix 已消耗成本（× 7.1 汇率）
+  - `GET /api/admin/upstream/balance` 返回 `mode: budget`，每 30 秒刷新
+  - 如果以后有 Management Key（fd 开头），可在面板「高级」中保存，改为直连 `/api/user/self` 查询真实余额
+- 用户省钱对比：`GET /api/me/savings` 用官方公开参考价（models.dev 官方 provider 价格，导入时写入 `official_input_price` / `official_output_price`）计算同样用量在官方直充需要多少，对比平台实际扣费与已节省金额/比例；首页「我的用量对比」展示
+- 定价策略：AIHubMix 模型按基础成本价 + 35% 服务费，模型广场显示用户实际扣费价（`sell_input_price` / `sell_output_price`）
 - 其余非 chat 接口的模型（Responses/Claude/Gemini 专用接口）以及图片/视频/TTS 模型暂未接入，因为当前平台只支持 Chat Completions 计费
 - SEO：已加入 title/description/keywords、robots.txt、sitemap.xml 和静态兜底内容；要真正被搜索引擎收录，还需要公网域名 + 公网服务器 + HTTPS，并到百度/Google/Bing 提交站点
 

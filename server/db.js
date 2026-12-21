@@ -114,6 +114,8 @@ export function initDb() {
   ensureColumn('usage_logs', 'provider_cost', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('payment_orders', 'pay_amount', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('api_keys', 'model_group', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('model_prices', 'official_input_price', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('model_prices', 'official_output_price', 'REAL NOT NULL DEFAULT 0');
   seedModels();
   seedAdmin();
 }
@@ -294,7 +296,7 @@ export function listModels(onlyEnabled = true) {
   const where = onlyEnabled ? 'WHERE enabled = 1' : '';
   return db
     .prepare(
-      `SELECT id, model, display_name, provider, input_price, output_price, cache_hit_price, time_factor_enabled, service_fee_rate, enabled, description
+      `SELECT id, model, display_name, provider, input_price, output_price, cache_hit_price, official_input_price, official_output_price, time_factor_enabled, service_fee_rate, enabled, description
        FROM model_prices ${where} ORDER BY id ASC`
     )
     .all();
@@ -311,17 +313,19 @@ export function updateModelPrice(id, inputPrice, outputPrice, enabled, cacheHitP
   return db.prepare('SELECT * FROM model_prices WHERE id = ?').get(Number(id));
 }
 
-export function upsertImportedModel({ model, display_name, provider, input_price, output_price, cache_hit_price, description, time_factor_enabled = 0, service_fee_rate = 0.35 }) {
+export function upsertImportedModel({ model, display_name, provider, input_price, output_price, cache_hit_price, description, time_factor_enabled = 0, service_fee_rate = 0.35, official_input_price, official_output_price }) {
   db.prepare(
     `INSERT INTO model_prices
-      (model, display_name, provider, input_price, output_price, cache_hit_price, time_factor_enabled, service_fee_rate, enabled, description)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+      (model, display_name, provider, input_price, output_price, cache_hit_price, official_input_price, official_output_price, time_factor_enabled, service_fee_rate, enabled, description)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
      ON CONFLICT(model) DO UPDATE SET
        display_name = excluded.display_name,
        provider = excluded.provider,
        input_price = excluded.input_price,
        output_price = excluded.output_price,
        cache_hit_price = excluded.cache_hit_price,
+       official_input_price = excluded.official_input_price,
+       official_output_price = excluded.official_output_price,
        time_factor_enabled = excluded.time_factor_enabled,
        service_fee_rate = excluded.service_fee_rate,
        enabled = 1,
@@ -333,6 +337,8 @@ export function upsertImportedModel({ model, display_name, provider, input_price
     Number(input_price) || 0,
     Number(output_price) || 0,
     Number(cache_hit_price) || 0,
+    Number(official_input_price) || 0,
+    Number(official_output_price) || 0,
     time_factor_enabled ? 1 : 0,
     Number(service_fee_rate) || 0.35,
     description || ''
@@ -458,6 +464,42 @@ export function setSetting(key, value) {
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
   ).run(String(key), String(value), now());
   return getSetting(key);
+}
+
+export function getUserSavings(userId) {
+  const rechargedRow = db
+    .prepare("SELECT COALESCE(SUM(credits), 0) AS total FROM payment_orders WHERE user_id = ? AND status = 'paid'")
+    .get(userId);
+  const rows = db
+    .prepare(
+      `SELECT l.prompt_tokens, l.completion_tokens, l.cost,
+              COALESCE(NULLIF(m.official_input_price, 0), m.input_price) AS oi,
+              COALESCE(NULLIF(m.official_output_price, 0), m.output_price) AS oo
+       FROM usage_logs l LEFT JOIN model_prices m ON m.model = l.model
+       WHERE l.user_id = ?`
+    )
+    .all(userId);
+  let officialCost = 0;
+  let spent = 0;
+  for (const row of rows) {
+    const prompt = Number(row.prompt_tokens) || 0;
+    const completion = Number(row.completion_tokens) || 0;
+    const oi = Number(row.oi) || 0;
+    const oo = Number(row.oo) || 0;
+    officialCost += Math.ceil(((prompt / 1000000) * oi + (completion / 1000000) * oo) * 100);
+    spent += Number(row.cost) || 0;
+  }
+  const wallet = getWallet(userId);
+  const saved = officialCost - spent;
+  return {
+    recharged: Number(rechargedRow.total) || 0,
+    spent,
+    official_cost: officialCost,
+    saved,
+    saved_percent: officialCost > 0 ? Math.round((saved / officialCost) * 1000) / 10 : 0,
+    requests: rows.length,
+    balance: Number(wallet.balance) || 0,
+  };
 }
 
 export function getAdminStats() {

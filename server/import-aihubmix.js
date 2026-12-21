@@ -46,6 +46,46 @@ for (const m of models) {
   }
 }
 
+// 官方公开参考价：来自 models.dev 的官方 provider 价格（USD/百万 tokens）
+const modelsDev = await fetch('https://models.dev/api.json', {
+  headers: { 'User-Agent': 'ai-platform-model-importer/1.0' },
+}).then((r) => r.json());
+const OFFICIAL_PROVIDER = {
+  deepseek: 'deepseek',
+  openai: 'openai',
+  anthropic: 'anthropic',
+  google: 'google',
+  qwen: 'alibaba',
+  zhipu: 'zhipuai',
+  moonshot: 'moonshotai',
+  minimax: 'minimax',
+  bytedance: 'volcengine',
+  tencent: 'tencent-tokenhub',
+  xiaomi: 'xiaomi',
+  meta: 'meta',
+  mistral: 'mistral',
+  xai: 'xai',
+};
+function normModelId(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+function findOfficialModel(m, group) {
+  const providerKey = OFFICIAL_PROVIDER[group];
+  const provider = providerKey ? modelsDev[providerKey] : null;
+  if (!provider) return null;
+  const entries = Object.entries(provider.models || {});
+  const id = normModelId(m.model_id);
+  const name = normModelId(m.model_name);
+  let hit = entries.find(([key, x]) => key === m.model_id || x.id === m.model_id || x.canonical_model_id === m.model_id);
+  if (hit) return hit[1];
+  hit = entries.find(([key, x]) => normModelId(key) === id || normModelId(x.id) === id || normModelId(x.name) === name);
+  if (hit) return hit[1];
+  return null;
+}
+
+let officialMatched = 0;
 let imported = 0;
 let skipped = 0;
 const byId = new Map();
@@ -62,6 +102,11 @@ for (const m of models) {
     skipped += 1;
     continue;
   }
+  const group = modelGroupKey(m.model_id, m.vendor || '');
+  const official = findOfficialModel(m, group);
+  const officialInputUsd = Number(official?.cost?.input);
+  const officialOutputUsd = Number(official?.cost?.output);
+  if (Number.isFinite(officialInputUsd) && Number.isFinite(officialOutputUsd)) officialMatched += 1;
   const row = {
     model: m.model_id,
     display_name: m.model_name || m.model_id,
@@ -69,6 +114,10 @@ for (const m of models) {
     input_price: inputUsd * FX_USD_CNY,
     output_price: outputUsd * FX_USD_CNY,
     cache_hit_price: cacheReadUsd * FX_USD_CNY,
+    official_input_price:
+      (Number.isFinite(officialInputUsd) ? officialInputUsd : inputUsd) * FX_USD_CNY,
+    official_output_price:
+      (Number.isFinite(officialOutputUsd) ? officialOutputUsd : outputUsd) * FX_USD_CNY,
     description: chineseModelDescription(m),
     time_factor_enabled: 0,
     service_fee_rate: 0.35,
@@ -107,4 +156,5 @@ console.log(
 );
 if (missing.length) console.log(`WARNING missing retained models: ${missing.join(', ')}`);
 if (wrongGroup.length) console.log(`WARNING retention list group mismatch: ${wrongGroup.join(', ')}`);
+console.log(`official reference prices matched: ${officialMatched}/${models.length}`);
 console.log(`FX_USD_CNY=${FX_USD_CNY}, service_fee=${SERVICE_FEE_RATE}`);

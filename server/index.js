@@ -37,6 +37,7 @@ import {
   rejectPaymentOrder,
   getSetting,
   setSetting,
+  getUserSavings,
 } from './db.js';
 import {
   hashPassword,
@@ -298,6 +299,10 @@ function withModelGroups(models) {
     };
   });
 }
+
+app.get('/api/me/savings', sessionAuth, (req, res) => {
+  res.json({ success: true, savings: getUserSavings(req.user.id) });
+});
 
 app.get('/api/models', (req, res) => {
   res.json({ success: true, models: withModelGroups(listModels(true)), groups: MODEL_GROUPS });
@@ -844,23 +849,28 @@ async function fetchAihubmixUsageUsd() {
 
 async function fetchTrackedUpstreamBalance() {
   const usedUsd = await fetchAihubmixUsageUsd();
-  const topupUsd = Number(getSetting('aihubmix_topup_usd') || 0);
-  const hasBalance = topupUsd > 0;
-  const balanceUsd = hasBalance ? Math.max(0, topupUsd - usedUsd) : 0;
+  const paidRow = db
+    .prepare("SELECT COALESCE(SUM(credits), 0) AS total FROM payment_orders WHERE status = 'paid'")
+    .get();
+  const paidCny = (Number(paidRow.total) || 0) / 100;
+  const upstreamBudgetCny = paidCny / 1.35;
+  const usedCny = usedUsd * FX_USD_CNY;
+  const remainingCny = upstreamBudgetCny - usedCny;
   return {
     success: true,
-    mode: 'tracked',
+    mode: 'budget',
     configured: true,
-    hasBalance,
-    topup_usd: topupUsd,
+    hasBalance: true,
+    paid_cny: paidCny,
+    budget_cny: upstreamBudgetCny,
+    topup_usd: upstreamBudgetCny / FX_USD_CNY,
     used_usd: usedUsd,
-    usd: balanceUsd,
-    cny: hasBalance ? balanceUsd * FX_USD_CNY : null,
+    used_cny: usedCny,
+    usd: remainingCny / FX_USD_CNY,
+    cny: remainingCny,
     fx: FX_USD_CNY,
     fetched_at: Date.now(),
-    message: hasBalance
-      ? '根据 AIHubMix API Key 累计用量和填写的充值金额估算'
-      : '请填写 AIHubMix 累计充值金额（美元），即可自动计算剩余余额',
+    message: '根据平台已收款和 AIHubMix 实际用量自动计算上游成本预算',
   };
 }
 

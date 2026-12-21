@@ -264,8 +264,8 @@ export default function App() {
         <div className="sidebar-foot">
           {me.user.role === 'admin' ? (
             <div className="balance-mini">
-              <span>AIHubMix 上游余额</span>
-              <strong>{upstream?.cny != null ? `¥${Number(upstream.cny || 0).toFixed(2)}` : '待填充值额'}</strong>
+              <span>上游成本预算</span>
+              <strong>{upstream?.cny != null ? `¥${Number(upstream.cny || 0).toFixed(2)}` : '计算中'}</strong>
             </div>
           ) : (
             <div className="balance-mini">
@@ -418,6 +418,16 @@ function AuthPage({ onAuth }: { onAuth: () => Promise<void> }) {
   );
 }
 
+type Savings = {
+  recharged: number;
+  spent: number;
+  official_cost: number;
+  saved: number;
+  saved_percent: number;
+  requests: number;
+  balance: number;
+};
+
 function Dashboard({
   me,
   upstream,
@@ -428,6 +438,12 @@ function Dashboard({
   onNavigate: (page: string) => void;
 }) {
   const stats = me.stats;
+  const [savings, setSavings] = useState<Savings | null>(null);
+  useEffect(() => {
+    api<{ savings: Savings }>('/api/me/savings')
+      .then((data) => setSavings(data.savings))
+      .catch(() => {});
+  }, [me.user.id]);
   return (
     <div className="page-stack">
       <div className="hero-panel">
@@ -457,12 +473,12 @@ function Dashboard({
       <div className="stat-grid">
         {me.user.role === 'admin' ? (
           <StatCard
-            label="AIHubMix 上游余额"
-            value={upstream?.cny != null ? `¥${Number(upstream.cny || 0).toFixed(2)}` : '待填充值额'}
+            label="上游成本预算"
+            value={upstream?.cny != null ? `¥${Number(upstream.cny || 0).toFixed(2)}` : '计算中'}
             hint={
               upstream?.cny != null
                 ? `已消耗 $${Number(upstream.used_usd || 0).toFixed(4)} · 剩余 $${Number(upstream.usd || 0).toFixed(2)}`
-                : '在「钱包」填写 AIHubMix 累计充值金额（美元）'
+                : '自动根据平台已收款与上游消耗计算'
             }
           />
         ) : (
@@ -471,6 +487,50 @@ function Dashboard({
         <StatCard label="今日请求" value={String(stats.todayRequests)} hint="最近 24 小时" />
         <StatCard label="今日消费" value={formatCredits(stats.todayCost)} hint="按 token 计费" />
         <StatCard label="累计 Token" value={stats.tokens.toLocaleString()} hint="全部调用" />
+      </div>
+
+      <div className="panel savings-panel">
+        <div className="panel-head">
+          <div>
+            <h2>我的用量对比</h2>
+            <p>用同样的用量，直接在官方充值大概要花多少钱，对比在平台实际扣费</p>
+          </div>
+          <span className="badge badge-green">按官方公开参考价估算</span>
+        </div>
+        {savings ? (
+          <>
+            <div className="savings-grid">
+              <div>
+                <span>累计充值</span>
+                <strong>{formatCredits(savings.recharged)}</strong>
+                <small>你在平台实际充值的金额</small>
+              </div>
+              <div>
+                <span>平台已消费</span>
+                <strong>{formatCredits(savings.spent)}</strong>
+                <small>已经用掉的平台余额</small>
+              </div>
+              <div>
+                <span>官方直充约需</span>
+                <strong>{formatCredits(savings.official_cost)}</strong>
+                <small>相同用量按官方公开价计算</small>
+              </div>
+              <div className={savings.saved >= 0 ? 'savings-good' : 'savings-bad'}>
+                <span>{savings.saved >= 0 ? '已节省' : '比官方多花'}</span>
+                <strong>{formatCredits(Math.abs(savings.saved))}</strong>
+                <small>{Math.abs(savings.saved_percent)}%</small>
+              </div>
+            </div>
+            <div className="muted small" style={{ marginTop: 12 }}>
+              共 {savings.requests} 次调用。官方参考价不含缓存折扣、活动价和税费，结果仅供参考。
+              {savings.saved >= 0
+                ? '同样的用量如果你直接去官方充值，大约要多花这么多。'
+                : '当前部分模型的上游成本高于官方公开价，所以这部分用量在平台更贵。'}
+            </div>
+          </>
+        ) : (
+          <div className="muted">还没有用量数据，先充值并调用一次模型。</div>
+        )}
       </div>
 
       <div className="two-col">
@@ -617,7 +677,7 @@ function StatCard({ label, value, hint }: { label: string; value: string; hint: 
 
 type UpstreamBalance = {
   success: boolean;
-  mode?: 'manage' | 'tracked';
+  mode?: 'manage' | 'budget';
   configured?: boolean;
   hasBalance?: boolean;
   message?: string;
@@ -628,15 +688,15 @@ type UpstreamBalance = {
   used_quota?: number;
   topup_usd?: number;
   used_usd?: number;
+  used_cny?: number;
+  paid_cny?: number;
+  budget_cny?: number;
   fetched_at?: number;
 };
 
 function UpstreamBalancePanel() {
   const [data, setData] = useState<UpstreamBalance | null>(null);
   const [loading, setLoading] = useState(false);
-  const [topup, setTopup] = useState('');
-  const [savingTopup, setSavingTopup] = useState(false);
-  const [topupMessage, setTopupMessage] = useState('');
   const [token, setToken] = useState('');
   const [savingToken, setSavingToken] = useState(false);
   const [tokenMessage, setTokenMessage] = useState('');
@@ -647,7 +707,7 @@ function UpstreamBalancePanel() {
       const result = await api<UpstreamBalance>(`/api/admin/upstream/balance${refresh ? '?refresh=1' : ''}`);
       setData(result);
     } catch (err: any) {
-      setData({ success: false, message: err.message || '查询 AIHubMix 余额失败' });
+      setData({ success: false, message: err.message || '查询上游预算失败' });
     } finally {
       setLoading(false);
     }
@@ -658,29 +718,6 @@ function UpstreamBalancePanel() {
     const timer = window.setInterval(() => load(true), 30000);
     return () => window.clearInterval(timer);
   }, []);
-
-  const saveTopup = async () => {
-    const value = Number(topup);
-    if (!Number.isFinite(value) || value < 0) {
-      setTopupMessage('请输入正确的美元金额');
-      return;
-    }
-    setSavingTopup(true);
-    setTopupMessage('');
-    try {
-      await api('/api/admin/upstream/topup', {
-        method: 'POST',
-        body: JSON.stringify({ usd: value }),
-      });
-      setTopup('');
-      setTopupMessage('已保存累计充值金额');
-      await load(true);
-    } catch (err: any) {
-      setTopupMessage(err.message || '保存失败');
-    } finally {
-      setSavingTopup(false);
-    }
-  };
 
   const saveToken = async () => {
     if (!token.trim()) return;
@@ -701,70 +738,49 @@ function UpstreamBalancePanel() {
     }
   };
 
-  const hasBalance = Boolean(data?.success && data?.cny != null);
-
   return (
     <div className="panel upstream-panel">
       <div className="panel-head">
         <div>
-          <h2>AIHubMix 上游余额（实时）</h2>
-          <p>自动读取 AIHubMix 用量并换算人民币，每 30 秒刷新，汇率 1 USD = {data?.fx ?? 7.1} 元</p>
+          <h2>上游成本预算（全自动）</h2>
+          <p>不用手动填金额、不用 Management Key：平台按「已收款 ÷ 1.35 − AIHubMix 实际消耗」自动计算，每 30 秒刷新</p>
         </div>
         <button className="btn btn-ghost btn-small" disabled={loading} onClick={() => load(true)}>
-          {loading ? '查询中...' : '刷新余额'}
+          {loading ? '计算中...' : '刷新'}
         </button>
       </div>
 
-      {hasBalance ? (
+      {data?.success && data?.cny != null ? (
         <div className="upstream-balance">
-          <div className="upstream-cny">¥{Number(data?.cny || 0).toFixed(2)}</div>
+          <div className="upstream-cny">¥{Number(data.cny || 0).toFixed(2)}</div>
           {data?.mode === 'manage' ? (
             <div className="muted">
-              上游美元余额 ${Number(data.usd || 0).toFixed(2)} · 汇率 {data.fx} · 账户 {data.username || '-'} · 更新于{' '}
-              {formatTime(data.fetched_at)}
+              当前为 AIHubMix 账户余额直连：${Number(data.usd || 0).toFixed(2)} · 汇率 {data.fx} · 账户{' '}
+              {data.username || '-'} · 更新于 {formatTime(data.fetched_at)}
             </div>
           ) : (
             <div className="muted">
-              已消耗 ${Number(data?.used_usd || 0).toFixed(4)} · 累计充值 ${Number(data?.topup_usd || 0).toFixed(2)} · 剩余 $
-              {Number(data?.usd || 0).toFixed(2)} · 更新于 {formatTime(data?.fetched_at)}
+              平台已收款 ¥{Number(data.paid_cny || 0).toFixed(2)} · 应留上游成本 ¥
+              {Number(data.budget_cny || 0).toFixed(2)} · AIHubMix 已消耗 $
+              {Number(data.used_usd || 0).toFixed(4)}（约 ¥{Number(data.used_cny || 0).toFixed(2)}） · 可用预算 $
+              {Number(data.usd || 0).toFixed(2)} · 更新于 {formatTime(data.fetched_at)}
             </div>
           )}
         </div>
-      ) : data?.success ? (
-        <div className="upstream-balance">
-          <div className="upstream-cny">待填写充值金额</div>
-          <div className="muted">
-            已自动读取到 AIHubMix 累计消耗 ${Number(data.used_usd || 0).toFixed(4)}。填入你累计充值过的美元金额即可计算余额。
-          </div>
-        </div>
       ) : (
-        <div className="muted">{data ? data.message : '正在查询...'}</div>
+        <div className="muted">{data ? data.message : '正在计算...'}</div>
       )}
 
-      {data?.success && data?.mode !== 'manage' && (
-        <div className="upstream-token-box">
-          <label className="field">
-            <span>AIHubMix 累计充值金额（美元）</span>
-            <input
-              value={topup}
-              onChange={(e) => setTopup(e.target.value)}
-              placeholder={`例如 15（当前已记录：$${Number(data.topup_usd || 0).toFixed(2)}）`}
-              inputMode="decimal"
-              autoComplete="off"
-            />
-          </label>
-          <button className="btn btn-primary btn-small" disabled={savingTopup || !topup.trim()} onClick={saveTopup}>
-            {savingTopup ? '保存中...' : '保存并计算余额'}
-          </button>
-          {topupMessage && <div className="muted small">{topupMessage}</div>}
-        </div>
-      )}
+      <div className="muted small" style={{ marginTop: 12 }}>
+        说明：这是「平台为用户收款后，应保留用于支付上游的成本预算」，不是 AIHubMix 账户真实余额；有 Management Key
+        时可在下方粘贴，切换为真实余额查询。
+      </div>
 
       <details className="upstream-advanced">
-        <summary>高级：使用 Management Key 直连 AIHubMix 账户余额</summary>
+        <summary>高级：使用 Management Key 直连 AIHubMix 账户余额（可选）</summary>
         <div className="upstream-token-box">
           <div className="muted small">
-            如果以后拿到了 Management Key，可以粘贴到这里，余额会改为直连查询；不填也可以一直用上面的用量估算。
+            不填也能自动计算预算；拿到 fd 开头的管理密钥后粘贴到此处，就会改为显示 AIHubMix 真实账户余额。
           </div>
           <label className="field">
             <span>管理密钥（可选）</span>
@@ -1094,24 +1110,24 @@ function TutorialPage({ onNavigate }: { onNavigate: (page: string) => void }) {
 
   const steps = [
     {
-      title: '1. 先充值，确认余额到账',
+      title: '第 1 步：充值',
       image: '/tutorial/step1-recharge.svg',
-      body: '进入「钱包」，选择充值金额和支付宝/微信，创建订单。付款后如果自动监听没有到账，请提交付款凭证，由管理员在后台确认。充值成功后，钱包余额会直接显示为人民币金额。',
+      body: '登录后点左边「钱包」→ 选金额 → 选支付宝或微信 → 点「创建充值订单」。然后打开手机扫码，按页面显示的数字付款（比如 10.01 元）。付完点「我已支付」。如果页面没自动到账，等管理员在后台点「确认到账」后，钱包里就能看到人民币余额。',
     },
     {
-      title: '2. 按订单显示的精确金额付款',
+      title: '第 2 步：扫码付款时数字要一模一样',
       image: '/tutorial/step2-pay.svg',
-      body: '订单创建后，页面会显示一个精确金额，例如 10.01 元。必须按这个金额付款，多一分或少一分都可能导致订单无法自动匹配。',
+      body: '页面写 10.01 元，你就付 10.01 元，不要只付 10 元。付少或付多，系统都可能对不上账。付款时不用写复杂备注，按页面提示填单号或简单备注就行。',
     },
     {
-      title: '3. 创建并复制 API Key',
+      title: '第 3 步：创建 API Key',
       image: '/tutorial/step3-key.svg',
-      body: '进入「API Key」，填写名称、额度，并选择「可用模型分组」（例如 DeepSeek 系列）。Key 只显示一次，创建后立即复制保存。注意：只有账户余额大于 0 时，Key 才能成功调用模型。',
+      body: '点左边「API Key」→ 起个名字 → 选一个「可用模型分组」（不知道就选全部分组）→ 点创建。Key 只显示一次，马上点「复制」保存好。注意：钱包里必须先有钱，Key 才能用。',
     },
     {
-      title: '4. 用 API Base + Key 调用模型',
+      title: '第 4 步：在软件里填 3 个东西',
       image: '/tutorial/step4-api.svg',
-      body: '客户端使用 OpenAI 兼容格式，API Base 使用下面地址，Authorization 填 Bearer + 你的 Key，model 填该 Key 分组内的模型 ID，例如 deepseek-flash 或 deepseek-v4-pro。',
+      body: '打开你要用的 AI 软件或 Agent，找到「自定义接口 / OpenAI 兼容」设置，只填 3 项：1）接口地址填下面的 Base URL；2）API Key 填刚才复制的 sk- 开头的 Key；3）模型填模型广场里该分组的一个模型 ID，比如 deepseek-flash。保存后就能开始聊天或跑 Agent。',
     },
   ];
 
@@ -1153,26 +1169,37 @@ function TutorialPage({ onNavigate }: { onNavigate: (page: string) => void }) {
       <div className="panel">
         <div className="panel-head">
           <div>
-            <h2>通用 Agent / 客户端配置</h2>
-            <p>凡是支持 OpenAI 兼容接口的 Agent、IDE 插件和聊天客户端，都只需要填写 3 项</p>
+            <h2>不知道怎么填？先记住这 3 项</h2>
+            <p>任何支持「OpenAI 兼容 / 自定义 OpenAI 接口」的软件或 Agent，设置里都是填这 3 项</p>
           </div>
         </div>
         <div className="tutorial-faq">
           <div className="endpoint-list">
             <div>
-              <span>Base URL / API Host</span>
+              <span>① 接口地址（Base URL）</span>
               <code>{baseUrl}</code>
             </div>
             <div>
-              <span>API Key</span>
+              <span>② 密钥（API Key）</span>
               <code>平台「API Key」页面创建的 sk- 开头的 Key</code>
             </div>
             <div>
-              <span>模型 / Model ID</span>
-              <code>该 Key 所属分组内的模型 ID，模型广场可复制</code>
+              <span>③ 模型名（Model）</span>
+              <code>模型广场里、这个 Key 分组内的模型 ID</code>
             </div>
           </div>
-          <div className="table-wrap" style={{ marginTop: 16 }}>
+          <div className="simple-tips">
+            <p>记住 4 句话就不会填错：</p>
+            <ul>
+              <li>地址最后一定是 <code>/v1</code>，不要填成网页地址。</li>
+              <li>Key 是 <code>sk-</code> 开头，只复制一次，不要发给别人。</li>
+              <li>模型名要和控制台「模型广场」里的 ID 一样。</li>
+              <li>创建 Key 时选了哪个分组，就只能用那个分组里的模型；选「全部分组」就都能用。</li>
+            </ul>
+          </div>
+          <details className="upstream-advanced">
+            <summary>不知道在软件哪里填？点开看常见软件位置</summary>
+          <div className="table-wrap" style={{ marginTop: 12 }}>
             <table className="table">
               <thead>
                 <tr>
@@ -1216,18 +1243,16 @@ function TutorialPage({ onNavigate }: { onNavigate: (page: string) => void }) {
               </tbody>
             </table>
           </div>
+          </details>
           <p style={{ marginTop: 14 }}>
-            <strong>分组限制：</strong>创建 API Key 时如果选择了「可用模型分组」，该 Key 调用
-            <code>/v1/models</code> 只会返回这个分组里的模型，用其他分组的模型调用
-            <code>/v1/chat/completions</code> 会返回 403；不选分组则可以使用全部分组。支持自动拉取模型列表的
-            Agent 会直接只显示该分组的可用模型。
+            <strong>软件不支持怎么办？</strong>如果软件里只有 OpenAI、OpenAI Compatible、自定义 OpenAI
+            接口这类选项，就可以用。Claude Code、Gemini CLI 这类只认自己官方接口的软件，不能直接填本平台地址；可以换成支持 OpenAI
+            兼容的软件，或用协议转换工具。
           </p>
           <p>
-            <strong>协议说明：</strong>本平台提供 OpenAI 兼容的
-            <code>/v1/chat/completions</code>、<code>/v1/models</code> 接口。上面列出的客户端都可用。
-            Claude Code、Gemini CLI 这类只支持 Anthropic / Gemini 原生协议的 Agent，直接填本平台地址不能用，需要客户端本身支持 OpenAI 兼容配置，或使用协议转换工具（如 LiteLLM、Claude Code Router）。
+            <strong>怎么确认 Key 能用？</strong>创建 Key 后，用下面这条命令能列出可用模型，就说明 Key
+            和地址是对的：
           </p>
-          <p>创建 Key 后可以先用下面命令确认该 Key 的可用模型：</p>
           <pre className="code-block">
 {`curl ${baseUrl}/models \\
   -H "Authorization: Bearer sk-你的Key"`}
@@ -1898,9 +1923,9 @@ function AdminPage({
         <div>
           <div className="eyebrow">ADMIN</div>
           <h1>管理后台</h1>
-          <p>
-            当前定价方案：上游基础成本 × 1.35（35% 服务费，标准毛利率 25.93%）；下方单独显示 AIHubMix 上游余额。
-          </p>
+              <p>
+                当前定价方案：上游基础成本 × 1.35（35% 服务费，标准毛利率 25.93%）；下方自动计算上游成本预算。
+              </p>
         </div>
       </div>
 
