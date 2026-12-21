@@ -633,7 +633,14 @@ async function fetchAihubmixAccountBalance() {
     return {
       success: false,
       configured: false,
-      message: '未配置 AIHubMix 系统访问令牌，请在 aihubmix.com/setting 生成后放入 aihubmix-access-token.txt',
+      message: '未配置 AIHubMix 管理密钥，请在 console.aihubmix.com/setting 生成管理密钥（fd 开头）后粘贴',
+    };
+  }
+  if (/^sk-/i.test(token)) {
+    return {
+      success: false,
+      configured: true,
+      message: '当前保存的是模型 API Key（sk- 开头），不能查询余额；请到 console.aihubmix.com/setting 生成管理密钥（fd 开头）',
     };
   }
   let lastError = '';
@@ -670,7 +677,14 @@ async function fetchAihubmixAccountBalance() {
 
 app.post('/api/admin/upstream/token', adminAuth, (req, res) => {
   const token = String(req.body?.token || '').trim();
-  if (!token) return sendError(res, 400, '请输入 AIHubMix 系统访问令牌');
+  if (!token) return sendError(res, 400, '请输入 AIHubMix 管理密钥');
+  if (/^sk-/i.test(token)) {
+    return sendError(
+      res,
+      400,
+      '这是模型 API Key（sk- 开头），不能查询余额；请到 console.aihubmix.com/setting 生成管理密钥（fd 开头）'
+    );
+  }
   try {
     fs.mkdirSync(path.dirname(AIHUBMIX_ACCESS_TOKEN_FILE), { recursive: true });
     fs.writeFileSync(AIHUBMIX_ACCESS_TOKEN_FILE, token, 'utf8');

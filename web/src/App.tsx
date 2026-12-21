@@ -448,7 +448,7 @@ function Dashboard({
             hint={
               upstream?.success
                 ? `美元 $${Number(upstream.usd || 0).toFixed(2)} · 汇率 ${upstream.fx ?? 7.1}`
-                : '在「钱包」粘贴 AIHubMix 系统访问令牌后显示'
+                : '在「钱包」粘贴 AIHubMix 管理密钥（fd 开头）后显示'
             }
           />
         ) : (
@@ -681,23 +681,23 @@ function UpstreamBalancePanel() {
           {data ? data.message : '正在查询...'}
           <div className="upstream-token-box">
             <div className="muted small">
-              查询账户余额需要 AIHubMix「系统访问令牌」（不是模型 API Key）：打开
-              aihubmix.com/setting → 生成系统访问令牌 → 粘贴保存。
+              查询余额需要 AIHubMix「管理密钥 / Manage Key」（fd 开头），不是模型 API Key（sk- 开头）：
+              打开 console.aihubmix.com/setting → 生成管理密钥 → 粘贴保存。
             </div>
             <a
               className="btn btn-ghost btn-small"
-              href="https://aihubmix.com/setting"
+              href="https://console.aihubmix.com/setting"
               target="_blank"
               rel="noreferrer"
             >
-              打开 AIHubMix 设置页
+              打开 AIHubMix 管理密钥设置
             </a>
             <label className="field">
-              <span>AIHubMix 系统访问令牌</span>
+              <span>AIHubMix 管理密钥（Manage Key）</span>
               <input
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder="粘贴系统访问令牌"
+                placeholder="粘贴管理密钥（fd 开头），不是 sk- 模型 Key"
                 autoComplete="off"
               />
             </label>
