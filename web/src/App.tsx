@@ -230,7 +230,7 @@ export default function App() {
         </nav>
         <div className="sidebar-foot">
           <div className="balance-mini">
-            <span>平台余额</span>
+            <span>平台内余额</span>
             <strong>{formatCredits(me.wallet.balance)}</strong>
           </div>
         </div>
@@ -406,7 +406,7 @@ function Dashboard({ me, onNavigate }: { me: Me; onNavigate: (page: string) => v
       </div>
 
       <div className="stat-grid">
-        <StatCard label="平台账户余额" value={formatCredits(me.wallet.balance)} hint="平台内可用余额（人民币）" />
+        <StatCard label="平台内余额" value={formatCredits(me.wallet.balance)} hint="平台钱包余额，不是 AIHubMix 上游余额" />
         <StatCard label="今日请求" value={String(stats.todayRequests)} hint="最近 24 小时" />
         <StatCard label="今日消费" value={formatCredits(stats.todayCost)} hint="按 token 计费" />
         <StatCard label="累计 Token" value={stats.tokens.toLocaleString()} hint="全部调用" />
@@ -748,9 +748,11 @@ function WalletPage({
       <div className="wallet-hero">
         <div>
           <div className="eyebrow">WALLET</div>
-          <h1>平台账户余额</h1>
+          <h1>平台内余额</h1>
           <div className="wallet-amount">{formatCredits(balance)}</div>
-          <div className="muted">余额以人民币显示，可直接用于调用平台模型。</div>
+          <div className="muted">
+            这是平台钱包内的可用余额（人民币），用于调用平台模型；不是 AIHubMix 上游余额。
+          </div>
         </div>
         <div className="wallet-actions">
           <div className="muted small">真实收款：扫码支付后由管理员确认到账</div>
