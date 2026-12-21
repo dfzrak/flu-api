@@ -230,7 +230,7 @@ export default function App() {
         </nav>
         <div className="sidebar-foot">
           <div className="balance-mini">
-            <span>账户余额</span>
+            <span>平台余额</span>
             <strong>{formatCredits(me.wallet.balance)}</strong>
           </div>
         </div>
@@ -406,7 +406,7 @@ function Dashboard({ me, onNavigate }: { me: Me; onNavigate: (page: string) => v
       </div>
 
       <div className="stat-grid">
-        <StatCard label="账户余额" value={formatCredits(me.wallet.balance)} hint="实际可用余额（人民币）" />
+        <StatCard label="平台账户余额" value={formatCredits(me.wallet.balance)} hint="平台内可用余额（人民币）" />
         <StatCard label="今日请求" value={String(stats.todayRequests)} hint="最近 24 小时" />
         <StatCard label="今日消费" value={formatCredits(stats.todayCost)} hint="按 token 计费" />
         <StatCard label="累计 Token" value={stats.tokens.toLocaleString()} hint="全部调用" />
@@ -554,6 +554,73 @@ function StatCard({ label, value, hint }: { label: string; value: string; hint: 
   );
 }
 
+type UpstreamBalance = {
+  success: boolean;
+  configured?: boolean;
+  message?: string;
+  usd?: number;
+  cny?: number;
+  fx?: number;
+  username?: string;
+  used_quota?: number;
+  fetched_at?: number;
+};
+
+function UpstreamBalancePanel() {
+  const [data, setData] = useState<UpstreamBalance | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const load = async (refresh = false) => {
+    setLoading(true);
+    try {
+      const result = await api<UpstreamBalance>(`/api/admin/upstream/balance${refresh ? '?refresh=1' : ''}`);
+      setData(result);
+    } catch (err: any) {
+      setData({ success: false, message: err.message || '查询 AIHubMix 余额失败' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+    const timer = window.setInterval(() => load(true), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="panel upstream-panel">
+      <div className="panel-head">
+        <div>
+          <h2>AIHubMix 上游余额（实时）</h2>
+          <p>每 30 秒自动查询，按 1 USD = {data?.fx ?? 7.1} 元换算成人民币</p>
+        </div>
+        <button className="btn btn-ghost btn-small" disabled={loading} onClick={() => load(true)}>
+          {loading ? '查询中...' : '刷新余额'}
+        </button>
+      </div>
+      {data?.success ? (
+        <div className="upstream-balance">
+          <div className="upstream-cny">¥{Number(data.cny || 0).toFixed(2)}</div>
+          <div className="muted">
+            上游美元余额 ${Number(data.usd || 0).toFixed(2)} · 汇率 {data.fx} · 账户 {data.username || '-'} · 更新于{' '}
+            {formatTime(data.fetched_at)}
+          </div>
+        </div>
+      ) : (
+        <div className="muted">
+          {data ? data.message : '正在查询...'}
+          {data?.configured === false && (
+            <div className="small" style={{ marginTop: 6 }}>
+              生成方式：登录 aihubmix.com → 设置 → 生成系统访问令牌
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function WalletPage({
   me,
   onRefresh,
@@ -649,7 +716,7 @@ function WalletPage({
       <div className="wallet-hero">
         <div>
           <div className="eyebrow">WALLET</div>
-          <h1>账户余额</h1>
+          <h1>平台账户余额</h1>
           <div className="wallet-amount">{formatCredits(balance)}</div>
           <div className="muted">余额以人民币显示，可直接用于调用平台模型。</div>
         </div>
@@ -685,6 +752,8 @@ function WalletPage({
           </div>
         </div>
       </div>
+
+      {me.user.role === 'admin' && <UpstreamBalancePanel />}
 
       {order && (
         <div className="panel payment-panel">

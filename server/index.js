@@ -57,6 +57,8 @@ import {
   VMQ_NOTIFY_URL,
   PLATFORM_BASE,
   getVmqKey,
+  FX_USD_CNY,
+  getAihubmixAccessToken,
 } from './config.js';
 
 initDb();
@@ -619,6 +621,63 @@ app.post('/api/admin/users/:id/balance', adminAuth, (req, res) => {
     res.json({ success: true, balance });
   } catch (error) {
     sendError(res, 400, error.message);
+  }
+});
+
+let upstreamBalanceCache = { at: 0, payload: null };
+
+async function fetchAihubmixAccountBalance() {
+  const token = getAihubmixAccessToken();
+  if (!token) {
+    return {
+      success: false,
+      configured: false,
+      message: '未配置 AIHubMix 系统访问令牌，请在 aihubmix.com/setting 生成后放入 aihubmix-access-token.txt',
+    };
+  }
+  let lastError = '';
+  for (const authorization of [token, `Bearer ${token}`]) {
+    try {
+      const resp = await fetch('https://aihubmix.com/api/user/self', {
+        headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data?.success) {
+        lastError = data?.message || `AIHubMix 返回 ${resp.status}`;
+        continue;
+      }
+      const quota = Number(data.data?.quota) || 0;
+      const usedQuota = Number(data.data?.used_quota) || 0;
+      const usd = quota / 500000;
+      return {
+        success: true,
+        configured: true,
+        quota,
+        used_quota: usedQuota,
+        usd,
+        cny: usd * FX_USD_CNY,
+        fx: FX_USD_CNY,
+        username: data.data?.username || '',
+        fetched_at: Date.now(),
+      };
+    } catch (error) {
+      lastError = error.message;
+    }
+  }
+  throw new Error(lastError || '查询 AIHubMix 余额失败');
+}
+
+app.get('/api/admin/upstream/balance', adminAuth, async (req, res) => {
+  const now = Date.now();
+  if (req.query.refresh !== '1' && upstreamBalanceCache.payload && now - upstreamBalanceCache.at < 15000) {
+    return res.json(upstreamBalanceCache.payload);
+  }
+  try {
+    const payload = await fetchAihubmixAccountBalance();
+    upstreamBalanceCache = { at: now, payload };
+    res.json(payload);
+  } catch (error) {
+    res.status(502).json({ success: false, configured: true, message: error.message });
   }
 });
 

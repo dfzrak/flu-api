@@ -86,8 +86,9 @@ npm run dev
 
 - 模型源：`https://aihubmix.com/api/v1/models`
 - 已导入：608 个 chat-compatible 活跃 LLM 模型 + `deepseek-flash` / `deepseek-v4-pro` 别名
-- 因为 AIHubMix 账户余额不足，当前只启用 2 个官方 DeepSeek 模型，其余模型在数据库里处于禁用状态
-- AIHubMix 充值后，双击 `activate-aihubmix.bat`，会自动导入最新模型价格并启用 One API 的 AIHubMix 渠道和全部模型
+- 模型名和简介已自动翻译为中文，例如 `DeepSeek V4.1 极速版`、`通义千问4 35B A3B`
+- AIHubMix 充值后运行 `node server/import-aihubmix.js` 和 `node server/activate-aihubmix.js`，会刷新价格并启用全部模型
+- 实时上游余额：在 `aihubmix.com/setting` 生成「系统访问令牌」后保存到 `D:\dsh\api-relay\aihubmix-access-token.txt`，管理后台/钱包页会显示 AIHubMix 余额并按 1 USD = 7.1 元换算成人民币，每 30 秒刷新
 - 定价策略：AIHubMix 模型按基础成本价（不依赖限时优惠）+ 35% 服务费，限时优惠期间多出的折扣作为额外利润；DeepSeek 官方上游维持按官方均价 + 20% 服务费
 - 其余非 chat 接口的模型（Responses/Claude/Gemini 专用接口）以及图片/视频/TTS 模型暂未接入，因为当前平台只支持 Chat Completions 计费
 - SEO：已加入 title/description/keywords、robots.txt、sitemap.xml 和静态兜底内容；要真正被搜索引擎收录，还需要公网域名 + 公网服务器 + HTTPS，并到百度/Google/Bing 提交站点

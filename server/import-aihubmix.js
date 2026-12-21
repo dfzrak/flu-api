@@ -1,5 +1,6 @@
 import { initDb, upsertImportedModel, db } from './db.js';
 import { FX_USD_CNY, SERVICE_FEE_RATE } from './config.js';
+import { chineseModelDescription, chineseModelName } from './model-names.js';
 
 initDb();
 
@@ -50,12 +51,12 @@ for (const m of models) {
   }
   const row = {
     model: m.model_id,
-    display_name: m.model_name || m.model_id,
+    display_name: chineseModelName(m.model_name, m.model_id),
     provider: m.vendor || 'AIHubMix',
     input_price: inputUsd * FX_USD_CNY,
     output_price: outputUsd * FX_USD_CNY,
     cache_hit_price: cacheReadUsd * FX_USD_CNY,
-    description: String(m.desc || '').slice(0, 500),
+    description: chineseModelDescription(m),
     time_factor_enabled: 0,
     service_fee_rate: 0.35,
   };
@@ -66,8 +67,8 @@ for (const m of models) {
 
 // 平台对外的短别名，映射到 AIHubMix 的最新 DeepSeek 模型
 const aliases = [
-  ['deepseek-flash', 'deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash'],
-  ['deepseek-v4-pro', 'deepseek-v4-pro-0813', 'DeepSeek V4 Pro'],
+  ['deepseek-flash', 'deepseek-v4.1-flash-1214', 'DeepSeek V4.1 极速版'],
+  ['deepseek-v4-pro', 'deepseek-v4-pro-0813', 'DeepSeek V4 专业版'],
 ];
 for (const [alias, target, displayName] of aliases) {
   const source = byId.get(target);
@@ -83,7 +84,7 @@ for (const [alias, target, displayName] of aliases) {
 // 保留一个兼容别名，方便旧客户端使用
 const flash = byId.get('deepseek-v4.1-flash-1214');
 if (flash) {
-  upsertImportedModel({ ...flash, model: 'deepseek-flash', display_name: 'DeepSeek V4.1 Flash' });
+  upsertImportedModel({ ...flash, model: 'deepseek-flash', display_name: 'DeepSeek V4.1 极速版' });
 }
 
 const active = db.prepare('SELECT COUNT(*) AS c FROM model_prices WHERE enabled = 1').get().c;

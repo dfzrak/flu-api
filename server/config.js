@@ -20,6 +20,17 @@ export const VMQ_KEY_FILE = process.env.VMQ_KEY_FILE || 'D:\\dsh\\payment-vmq\\v
 export const VMQ_NOTIFY_URL =
   process.env.VMQ_NOTIFY_URL || 'http://127.0.0.1:8787/api/payment/vmq-notify';
 export const PLATFORM_BASE = process.env.PLATFORM_BASE || 'http://127.0.0.1:8787';
+export const AIHUBMIX_ACCESS_TOKEN_FILE =
+  process.env.AIHUBMIX_ACCESS_TOKEN_FILE || 'D:\\dsh\\api-relay\\aihubmix-access-token.txt';
+
+export function getAihubmixAccessToken() {
+  if (process.env.AIHUBMIX_ACCESS_TOKEN) return process.env.AIHUBMIX_ACCESS_TOKEN.trim();
+  try {
+    return fs.readFileSync(AIHUBMIX_ACCESS_TOKEN_FILE, 'utf8').replace(/^\uFEFF/, '').trim();
+  } catch {
+    return '';
+  }
+}
 
 let cachedOneApiToken = null;
 let cachedVmqKey = null;
