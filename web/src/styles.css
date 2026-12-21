@@ -850,6 +850,14 @@ code {
   letter-spacing: -0.02em;
 }
 
+.upstream-token-box {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 640px;
+}
+
 /* Tutorial */
 .tutorial-api-box {
   display: flex;

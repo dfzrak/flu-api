@@ -59,6 +59,7 @@ import {
   getVmqKey,
   FX_USD_CNY,
   getAihubmixAccessToken,
+  AIHUBMIX_ACCESS_TOKEN_FILE,
 } from './config.js';
 
 initDb();
@@ -666,6 +667,19 @@ async function fetchAihubmixAccountBalance() {
   }
   throw new Error(lastError || '查询 AIHubMix 余额失败');
 }
+
+app.post('/api/admin/upstream/token', adminAuth, (req, res) => {
+  const token = String(req.body?.token || '').trim();
+  if (!token) return sendError(res, 400, '请输入 AIHubMix 系统访问令牌');
+  try {
+    fs.mkdirSync(path.dirname(AIHUBMIX_ACCESS_TOKEN_FILE), { recursive: true });
+    fs.writeFileSync(AIHUBMIX_ACCESS_TOKEN_FILE, token, 'utf8');
+    upstreamBalanceCache = { at: 0, payload: null };
+    res.json({ success: true, message: '访问令牌已保存' });
+  } catch (error) {
+    sendError(res, 500, `保存失败: ${error.message}`);
+  }
+});
 
 app.get('/api/admin/upstream/balance', adminAuth, async (req, res) => {
   const now = Date.now();

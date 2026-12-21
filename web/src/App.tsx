@@ -569,6 +569,9 @@ type UpstreamBalance = {
 function UpstreamBalancePanel() {
   const [data, setData] = useState<UpstreamBalance | null>(null);
   const [loading, setLoading] = useState(false);
+  const [token, setToken] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState('');
 
   const load = async (refresh = false) => {
     setLoading(true);
@@ -587,6 +590,25 @@ function UpstreamBalancePanel() {
     const timer = window.setInterval(() => load(true), 30000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const saveToken = async () => {
+    if (!token.trim()) return;
+    setSaving(true);
+    setSaveMessage('');
+    try {
+      await api('/api/admin/upstream/token', {
+        method: 'POST',
+        body: JSON.stringify({ token: token.trim() }),
+      });
+      setToken('');
+      setSaveMessage('访问令牌已保存');
+      await load(true);
+    } catch (err: any) {
+      setSaveMessage(err.message || '保存令牌失败');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="panel upstream-panel">
@@ -610,11 +632,21 @@ function UpstreamBalancePanel() {
       ) : (
         <div className="muted">
           {data ? data.message : '正在查询...'}
-          {data?.configured === false && (
-            <div className="small" style={{ marginTop: 6 }}>
-              生成方式：登录 aihubmix.com → 设置 → 生成系统访问令牌
-            </div>
-          )}
+          <div className="upstream-token-box">
+            <label className="field">
+              <span>AIHubMix 系统访问令牌</span>
+              <input
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                placeholder="到 aihubmix.com/setting 点击「生成系统访问令牌」后粘贴到这里"
+                autoComplete="off"
+              />
+            </label>
+            <button className="btn btn-primary btn-small" disabled={saving || !token.trim()} onClick={saveToken}>
+              {saving ? '保存中...' : '保存并查询'}
+            </button>
+            {saveMessage && <div className="muted small">{saveMessage}</div>}
+          </div>
         </div>
       )}
     </div>
@@ -1534,9 +1566,11 @@ function AdminPage({
         <div>
           <div className="eyebrow">ADMIN</div>
           <h1>管理后台</h1>
-          <p>用户余额、平台统计和模型价格。</p>
+          <p>平台用户余额、平台统计和模型价格；下方单独显示 AIHubMix 上游余额。</p>
         </div>
       </div>
+
+      <UpstreamBalancePanel />
 
       {stats && (
         <div className="stat-grid">
