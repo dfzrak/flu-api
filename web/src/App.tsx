@@ -32,6 +32,10 @@ type Model = {
   description: string;
   group_key?: string;
   group_name?: string;
+  service_fee_rate?: number;
+  sell_input_price?: number;
+  sell_output_price?: number;
+  sell_cache_hit_price?: number;
 };
 
 type ModelGroup = {
@@ -1306,7 +1310,8 @@ function ModelsPage({
           <div className="eyebrow">MODELS</div>
           <h1>模型广场</h1>
           <p>
-            当前可用模型与计费价格。共 {models.length} 个模型，已按系列分组，可按分组或名称筛选。
+            当前可用模型共 {models.length} 个，已按系列分组。页面显示的是用户实际扣费价：
+            上游基础成本 × 1.35（含 35% 服务费）。
           </p>
         </div>
         <button className="btn btn-primary" onClick={() => onNavigate('playground')}>
@@ -1352,16 +1357,20 @@ function ModelsPage({
             <p className="muted">{m.description}</p>
             <div className="price-grid">
               <div>
-                <span>输入</span>
-                <strong>{formatPrice(m.input_price)}</strong>
+                <span>输入（售价）</span>
+                <strong>{formatPrice(m.sell_input_price ?? m.input_price)}</strong>
               </div>
               <div>
-                <span>输出</span>
-                <strong>{formatPrice(m.output_price)}</strong>
+                <span>输出（售价）</span>
+                <strong>{formatPrice(m.sell_output_price ?? m.output_price)}</strong>
               </div>
             </div>
             <div className="model-cache">
-              缓存命中输入：{formatPrice(m.cache_hit_price)}
+              缓存命中输入：{formatPrice(m.sell_cache_hit_price ?? m.cache_hit_price)}
+            </div>
+            <div className="model-cache">
+              上游基础成本：{formatPrice(m.input_price)} / {formatPrice(m.output_price)} · 服务费{' '}
+              {Math.round((m.service_fee_rate ?? 0.35) * 100)}%
             </div>
             <button className="btn btn-ghost btn-block" onClick={() => onNavigate('playground')}>
               使用该模型
@@ -1889,7 +1898,9 @@ function AdminPage({
         <div>
           <div className="eyebrow">ADMIN</div>
           <h1>管理后台</h1>
-          <p>平台用户余额、平台统计和模型价格；下方单独显示 AIHubMix 上游余额。</p>
+          <p>
+            当前定价方案：上游基础成本 × 1.35（35% 服务费，标准毛利率 25.93%）；下方单独显示 AIHubMix 上游余额。
+          </p>
         </div>
       </div>
 
@@ -2025,8 +2036,8 @@ function AdminPage({
       <div className="panel">
         <div className="panel-head">
           <div>
-            <h2>模型价格</h2>
-            <p>单位：元 / 百万 tokens</p>
+            <h2>模型上游基础成本</h2>
+            <p>单位：元 / 百万 tokens。这里填写上游基础成本，用户实际扣费会自动 × 1.35（含 35% 服务费）</p>
           </div>
         </div>
         <div className="model-price-list">

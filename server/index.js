@@ -285,7 +285,17 @@ app.get('/api/me', sessionAuth, (req, res) => {
 function withModelGroups(models) {
   return models.map((m) => {
     const groupKey = modelGroupKey(m.model, m.provider);
-    return { ...m, group_key: groupKey, group_name: modelGroupName(groupKey) };
+    const fee = m.service_fee_rate != null ? Number(m.service_fee_rate) : SERVICE_FEE_RATE;
+    const round2 = (v) => Math.round(Number(v) * 1e6) / 1e6;
+    return {
+      ...m,
+      group_key: groupKey,
+      group_name: modelGroupName(groupKey),
+      service_fee_rate: fee,
+      sell_input_price: round2(Number(m.input_price) * (1 + fee)),
+      sell_output_price: round2(Number(m.output_price) * (1 + fee)),
+      sell_cache_hit_price: round2(Number(m.cache_hit_price) * (1 + fee)),
+    };
   });
 }
 
