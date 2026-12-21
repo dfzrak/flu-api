@@ -146,6 +146,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState('dashboard');
   const [toast, setToast] = useState('');
+  const [upstream, setUpstream] = useState<UpstreamBalance | null>(null);
 
   const notify = (message: string) => {
     setToast(message);
@@ -176,6 +177,24 @@ export default function App() {
     refreshMe();
     refreshModels();
   }, []);
+
+  useEffect(() => {
+    if (!me || me.user.role !== 'admin') {
+      setUpstream(null);
+      return;
+    }
+    const load = async () => {
+      try {
+        const result = await api<UpstreamBalance>('/api/admin/upstream/balance');
+        setUpstream(result);
+      } catch (err: any) {
+        setUpstream({ success: false, message: err.message || '查询上游余额失败' });
+      }
+    };
+    load();
+    const timer = window.setInterval(load, 30000);
+    return () => window.clearInterval(timer);
+  }, [me?.user.role, me?.user.id]);
 
   if (loading) return <div className="loading-screen">正在加载平台...</div>;
   if (!me) return <AuthPage onAuth={refreshMe} />;
@@ -229,10 +248,17 @@ export default function App() {
           )}
         </nav>
         <div className="sidebar-foot">
-          <div className="balance-mini">
-            <span>平台内余额</span>
-            <strong>{formatCredits(me.wallet.balance)}</strong>
-          </div>
+          {me.user.role === 'admin' ? (
+            <div className="balance-mini">
+              <span>AIHubMix 上游余额</span>
+              <strong>{upstream?.success ? `¥${Number(upstream.cny || 0).toFixed(2)}` : '未配置'}</strong>
+            </div>
+          ) : (
+            <div className="balance-mini">
+              <span>平台内余额</span>
+              <strong>{formatCredits(me.wallet.balance)}</strong>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -240,7 +266,7 @@ export default function App() {
         <header className="topbar">
           <div>
             <div className="topbar-title">{pageTitle(page)}</div>
-            <div className="topbar-sub">统一 API 网关 · DeepSeek 已接入</div>
+            <div className="topbar-sub">统一 API 网关 · {models.length} 个模型</div>
           </div>
           <div className="user-chip">
             <div className="avatar">{me.user.username.slice(0, 1).toUpperCase()}</div>
@@ -255,7 +281,7 @@ export default function App() {
         </header>
 
         <div className="content">
-          {page === 'dashboard' && <Dashboard me={me} onNavigate={setPage} />}
+          {page === 'dashboard' && <Dashboard me={me} upstream={upstream} onNavigate={setPage} />}
           {page === 'tutorial' && <TutorialPage onNavigate={setPage} />}
           {page === 'wallet' && (
             <WalletPage me={me} onRefresh={refreshMe} notify={notify} />
@@ -372,13 +398,21 @@ function AuthPage({ onAuth }: { onAuth: () => Promise<void> }) {
             </>
           )}
         </div>
-        <div className="auth-tip">默认管理员：admin / admin123456（首次登录后请修改）</div>
+        <div className="auth-tip">首次登录后请在「安全设置」中修改默认密码。</div>
       </div>
     </div>
   );
 }
 
-function Dashboard({ me, onNavigate }: { me: Me; onNavigate: (page: string) => void }) {
+function Dashboard({
+  me,
+  upstream,
+  onNavigate,
+}: {
+  me: Me;
+  upstream?: UpstreamBalance | null;
+  onNavigate: (page: string) => void;
+}) {
   const stats = me.stats;
   return (
     <div className="page-stack">
@@ -387,7 +421,8 @@ function Dashboard({ me, onNavigate }: { me: Me; onNavigate: (page: string) => v
           <div className="eyebrow">UNIFIED AI GATEWAY</div>
           <h1>一个 API，接入多种模型</h1>
           <p>
-            当前已接入 DeepSeek。使用平台 API Key 即可通过 OpenAI 兼容接口调用，余额和用量实时可见。
+            已接入 AIHubMix 上游，覆盖 DeepSeek、Gemini、Claude、GPT、Qwen 等模型。使用平台 API Key
+            即可通过 OpenAI 兼容接口调用，余额和用量实时可见。
           </p>
           <div className="hero-actions">
             <button className="btn btn-primary" onClick={() => onNavigate('playground')}>
@@ -406,7 +441,19 @@ function Dashboard({ me, onNavigate }: { me: Me; onNavigate: (page: string) => v
       </div>
 
       <div className="stat-grid">
-        <StatCard label="平台内余额" value={formatCredits(me.wallet.balance)} hint="平台钱包余额，不是 AIHubMix 上游余额" />
+        {me.user.role === 'admin' ? (
+          <StatCard
+            label="AIHubMix 上游余额"
+            value={upstream?.success ? `¥${Number(upstream.cny || 0).toFixed(2)}` : '未配置'}
+            hint={
+              upstream?.success
+                ? `美元 $${Number(upstream.usd || 0).toFixed(2)} · 汇率 ${upstream.fx ?? 7.1}`
+                : '在「钱包」粘贴 AIHubMix 系统访问令牌后显示'
+            }
+          />
+        ) : (
+          <StatCard label="平台内余额" value={formatCredits(me.wallet.balance)} hint="平台钱包余额（人民币）" />
+        )}
         <StatCard label="今日请求" value={String(stats.todayRequests)} hint="最近 24 小时" />
         <StatCard label="今日消费" value={formatCredits(stats.todayCost)} hint="按 token 计费" />
         <StatCard label="累计 Token" value={stats.tokens.toLocaleString()} hint="全部调用" />
@@ -439,7 +486,7 @@ function Dashboard({ me, onNavigate }: { me: Me; onNavigate: (page: string) => v
               <span className="step-num">3</span>
               <div>
                 <strong>调用统一接口</strong>
-                <p>Base URL：http://127.0.0.1:8787/v1</p>
+                <p>Base URL：{window.location.origin}/v1</p>
               </div>
             </div>
           </div>
@@ -456,7 +503,7 @@ function Dashboard({ me, onNavigate }: { me: Me; onNavigate: (page: string) => v
           <div className="endpoint-list">
             <div>
               <span>Base URL</span>
-              <code>http://127.0.0.1:8787/v1</code>
+              <code>{window.location.origin}/v1</code>
             </div>
             <div>
               <span>Chat Completions</span>
@@ -633,12 +680,24 @@ function UpstreamBalancePanel() {
         <div className="muted">
           {data ? data.message : '正在查询...'}
           <div className="upstream-token-box">
+            <div className="muted small">
+              查询账户余额需要 AIHubMix「系统访问令牌」（不是模型 API Key）：打开
+              aihubmix.com/setting → 生成系统访问令牌 → 粘贴保存。
+            </div>
+            <a
+              className="btn btn-ghost btn-small"
+              href="https://aihubmix.com/setting"
+              target="_blank"
+              rel="noreferrer"
+            >
+              打开 AIHubMix 设置页
+            </a>
             <label className="field">
               <span>AIHubMix 系统访问令牌</span>
               <input
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder="到 aihubmix.com/setting 点击「生成系统访问令牌」后粘贴到这里"
+                placeholder="粘贴系统访问令牌"
                 autoComplete="off"
               />
             </label>
@@ -745,10 +804,12 @@ function WalletPage({
 
   return (
     <div className="page-stack">
+      {me.user.role === 'admin' && <UpstreamBalancePanel />}
+
       <div className="wallet-hero">
         <div>
           <div className="eyebrow">WALLET</div>
-          <h1>平台内余额</h1>
+          <h1>{me.user.role === 'admin' ? '管理员平台内余额' : '平台内余额'}</h1>
           <div className="wallet-amount">{formatCredits(balance)}</div>
           <div className="muted">
             这是平台钱包内的可用余额（人民币），用于调用平台模型；不是 AIHubMix 上游余额。
@@ -786,8 +847,6 @@ function WalletPage({
           </div>
         </div>
       </div>
-
-      {me.user.role === 'admin' && <UpstreamBalancePanel />}
 
       {order && (
         <div className="panel payment-panel">
@@ -1356,7 +1415,7 @@ function PlaygroundPage({
         <div>
           <div className="eyebrow">PLAYGROUND</div>
           <h1>在线测试</h1>
-          <p>通过平台后端调用 DeepSeek，结果和扣费会记录到你的账户。</p>
+          <p>选择任意可用模型，通过平台后端调用，结果和扣费会记录到你的账户。</p>
         </div>
       </div>
 
@@ -1577,7 +1636,7 @@ function AdminPage({
       {stats && (
         <div className="stat-grid">
           <StatCard label="用户数" value={String(stats.users)} hint="含管理员" />
-          <StatCard label="平台总余额" value={formatCredits(stats.balance)} hint="所有用户" />
+          <StatCard label="平台内用户余额合计" value={formatCredits(stats.balance)} hint="平台钱包余额，非上游余额" />
           <StatCard label="总请求数" value={String(stats.requests)} hint="累计调用" />
           <StatCard label="总扣费" value={formatCredits(stats.cost)} hint="用户付费" />
           <StatCard label="上游成本" value={formatCredits(stats.providerCost ?? 0)} hint="官方/渠道成本" />
