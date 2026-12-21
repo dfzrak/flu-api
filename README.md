@@ -102,9 +102,9 @@ npm run dev
 
 ## Logo
 
-- `web/public/logo.png`：ik API logo（中分头发型灵感），已作为网站 favicon 和登录页来源说明使用
-- 桌面副本：`C:\Users\62516\Desktop\ik-api-logo.png`、`ik-api-logo-512.png`
-- 生成脚本：`ops/make-logo.py`
+- `web/public/logo.png`：ik API logo（由 Pollinations 生图模型生成，中分头发型灵感），已作为网站 favicon 和登录页来源说明使用
+- 桌面副本：`C:\Users\62516\Desktop\ik-api-logo.png`（512×512，47 KB，PNG）、`ik-api-logo.webp`（512×512，17 KB，WebP）
+- 生成脚本：`ops/gen-ai-logo.py`
 
 ## 安全加固记录
 
