@@ -681,16 +681,16 @@ function UpstreamBalancePanel() {
           {data ? data.message : '正在查询...'}
           <div className="upstream-token-box">
             <div className="muted small">
-              查询余额需要 AIHubMix「管理密钥 / Manage Key」（fd 开头），不是模型 API Key（sk- 开头）：
-              打开 console.aihubmix.com/setting → 生成管理密钥 → 粘贴保存。
+              查询余额需要 AIHubMix「Management Key」（fd 开头），不是模型 API Key（sk- 开头）：
+              打开 console.aihubmix.com → 左侧菜单「开发者 / Developers」→ 找到 Management Key 复制。
             </div>
             <a
               className="btn btn-ghost btn-small"
-              href="https://console.aihubmix.com/setting"
+              href="https://console.aihubmix.com"
               target="_blank"
               rel="noreferrer"
             >
-              打开 AIHubMix 管理密钥设置
+              打开 AIHubMix 控制台
             </a>
             <label className="field">
               <span>AIHubMix 管理密钥（Manage Key）</span>
