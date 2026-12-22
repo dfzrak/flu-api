@@ -163,7 +163,6 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState('dashboard');
   const [toast, setToast] = useState('');
-  const [upstream, setUpstream] = useState<UpstreamBalance | null>(null);
 
   const notify = (message: string) => {
     setToast(message);
@@ -195,24 +194,6 @@ export default function App() {
     refreshMe();
     refreshModels();
   }, []);
-
-  useEffect(() => {
-    if (!me || me.user.role !== 'admin') {
-      setUpstream(null);
-      return;
-    }
-    const load = async () => {
-      try {
-        const result = await api<UpstreamBalance>('/api/admin/upstream/balance');
-        setUpstream(result);
-      } catch (err: any) {
-        setUpstream({ success: false, message: err.message || '查询上游余额失败' });
-      }
-    };
-    load();
-    const timer = window.setInterval(load, 30000);
-    return () => window.clearInterval(timer);
-  }, [me?.user.role, me?.user.id]);
 
   if (loading) return <div className="loading-screen">正在加载平台...</div>;
   if (!me) return <AuthPage onAuth={refreshMe} />;
@@ -266,17 +247,10 @@ export default function App() {
           )}
         </nav>
         <div className="sidebar-foot">
-          {me.user.role === 'admin' ? (
-            <div className="balance-mini">
-              <span>上游成本预算</span>
-              <strong>{upstream?.cny != null ? `¥${Number(upstream.cny || 0).toFixed(2)}` : '计算中'}</strong>
-            </div>
-          ) : (
-            <div className="balance-mini">
-              <span>平台内余额</span>
-              <strong>{formatCredits(me.wallet.balance)}</strong>
-            </div>
-          )}
+          <div className="balance-mini">
+            <span>平台内余额</span>
+            <strong>{formatCredits(me.wallet.balance)}</strong>
+          </div>
         </div>
       </aside>
 
@@ -299,7 +273,7 @@ export default function App() {
         </header>
 
         <div className="content">
-          {page === 'dashboard' && <Dashboard me={me} upstream={upstream} onNavigate={setPage} />}
+          {page === 'dashboard' && <Dashboard me={me} onNavigate={setPage} />}
           {page === 'tutorial' && <TutorialPage onNavigate={setPage} />}
           {page === 'wallet' && (
             <WalletPage me={me} onRefresh={refreshMe} notify={notify} />
@@ -438,11 +412,9 @@ type Savings = {
 
 function Dashboard({
   me,
-  upstream,
   onNavigate,
 }: {
   me: Me;
-  upstream?: UpstreamBalance | null;
   onNavigate: (page: string) => void;
 }) {
   const stats = me.stats;
@@ -479,19 +451,7 @@ function Dashboard({
       </div>
 
       <div className="stat-grid">
-        {me.user.role === 'admin' ? (
-          <StatCard
-            label="上游成本预算"
-            value={upstream?.cny != null ? `¥${Number(upstream.cny || 0).toFixed(2)}` : '计算中'}
-            hint={
-              upstream?.cny != null
-                ? `已消耗 $${Number(upstream.used_usd || 0).toFixed(4)} · 剩余 $${Number(upstream.usd || 0).toFixed(2)}`
-                : '自动根据平台已收款与上游消耗计算'
-            }
-          />
-        ) : (
-          <StatCard label="平台内余额" value={formatCredits(me.wallet.balance)} hint="平台钱包余额（人民币）" />
-        )}
+        <StatCard label="平台内余额" value={formatCredits(me.wallet.balance)} hint="平台钱包余额（人民币）" />
         <StatCard label="今日请求" value={String(stats.todayRequests)} hint="最近 24 小时" />
         <StatCard label="今日消费" value={formatCredits(stats.todayCost)} hint="按 token 计费" />
         <StatCard label="累计 Token" value={stats.tokens.toLocaleString()} hint="全部调用" />
@@ -680,132 +640,6 @@ function StatCard({ label, value, hint }: { label: string; value: string; hint: 
   );
 }
 
-type UpstreamBalance = {
-  success: boolean;
-  mode?: 'manage' | 'budget';
-  configured?: boolean;
-  hasBalance?: boolean;
-  message?: string;
-  usd?: number;
-  cny?: number | null;
-  fx?: number;
-  username?: string;
-  used_quota?: number;
-  topup_usd?: number;
-  used_usd?: number;
-  used_cny?: number;
-  paid_cny?: number;
-  budget_cny?: number;
-  fetched_at?: number;
-};
-
-function UpstreamBalancePanel() {
-  const [data, setData] = useState<UpstreamBalance | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [token, setToken] = useState('');
-  const [savingToken, setSavingToken] = useState(false);
-  const [tokenMessage, setTokenMessage] = useState('');
-
-  const load = async (refresh = false) => {
-    setLoading(true);
-    try {
-      const result = await api<UpstreamBalance>(`/api/admin/upstream/balance${refresh ? '?refresh=1' : ''}`);
-      setData(result);
-    } catch (err: any) {
-      setData({ success: false, message: err.message || '查询上游预算失败' });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-    const timer = window.setInterval(() => load(true), 30000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const saveToken = async () => {
-    if (!token.trim()) return;
-    setSavingToken(true);
-    setTokenMessage('');
-    try {
-      await api('/api/admin/upstream/token', {
-        method: 'POST',
-        body: JSON.stringify({ token: token.trim() }),
-      });
-      setToken('');
-      setTokenMessage('管理密钥已保存');
-      await load(true);
-    } catch (err: any) {
-      setTokenMessage(err.message || '保存失败');
-    } finally {
-      setSavingToken(false);
-    }
-  };
-
-  return (
-    <div className="panel upstream-panel">
-      <div className="panel-head">
-        <div>
-          <h2>上游成本预算（全自动）</h2>
-          <p>不用手动填金额、不用 Management Key：平台按「已收款 ÷ 1.35 − AIHubMix 实际消耗」自动计算，每 30 秒刷新</p>
-        </div>
-        <button className="btn btn-ghost btn-small" disabled={loading} onClick={() => load(true)}>
-          {loading ? '计算中...' : '刷新'}
-        </button>
-      </div>
-
-      {data?.success && data?.cny != null ? (
-        <div className="upstream-balance">
-          <div className="upstream-cny">¥{Number(data.cny || 0).toFixed(2)}</div>
-          {data?.mode === 'manage' ? (
-            <div className="muted">
-              当前为 AIHubMix 账户余额直连：${Number(data.usd || 0).toFixed(2)} · 汇率 {data.fx} · 账户{' '}
-              {data.username || '-'} · 更新于 {formatTime(data.fetched_at)}
-            </div>
-          ) : (
-            <div className="muted">
-              平台已收款 ¥{Number(data.paid_cny || 0).toFixed(2)} · 应留上游成本 ¥
-              {Number(data.budget_cny || 0).toFixed(2)} · AIHubMix 已消耗 $
-              {Number(data.used_usd || 0).toFixed(4)}（约 ¥{Number(data.used_cny || 0).toFixed(2)}） · 可用预算 $
-              {Number(data.usd || 0).toFixed(2)} · 更新于 {formatTime(data.fetched_at)}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="muted">{data ? data.message : '正在计算...'}</div>
-      )}
-
-      <div className="muted small" style={{ marginTop: 12 }}>
-        说明：这是「平台为用户收款后，应保留用于支付上游的成本预算」，不是 AIHubMix 账户真实余额；有 Management Key
-        时可在下方粘贴，切换为真实余额查询。
-      </div>
-
-      <details className="upstream-advanced">
-        <summary>高级：使用 Management Key 直连 AIHubMix 账户余额（可选）</summary>
-        <div className="upstream-token-box">
-          <div className="muted small">
-            不填也能自动计算预算；拿到 fd 开头的管理密钥后粘贴到此处，就会改为显示 AIHubMix 真实账户余额。
-          </div>
-          <label className="field">
-            <span>管理密钥（可选）</span>
-            <input
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              placeholder="fd 开头的管理密钥"
-              autoComplete="off"
-            />
-          </label>
-          <button className="btn btn-ghost btn-small" disabled={savingToken || !token.trim()} onClick={saveToken}>
-            {savingToken ? '保存中...' : '保存管理密钥'}
-          </button>
-          {tokenMessage && <div className="muted small">{tokenMessage}</div>}
-        </div>
-      </details>
-    </div>
-  );
-}
-
 function WalletPage({
   me,
   onRefresh,
@@ -898,8 +732,6 @@ function WalletPage({
 
   return (
     <div className="page-stack">
-      {me.user.role === 'admin' && <UpstreamBalancePanel />}
-
       <div className="wallet-hero">
         <div>
           <div className="eyebrow">WALLET</div>
@@ -2049,12 +1881,10 @@ function AdminPage({
           <div className="eyebrow">ADMIN</div>
           <h1>管理后台</h1>
               <p>
-                当前定价方案：上游基础成本 × 1.35（35% 服务费，标准毛利率 25.93%）；下方自动计算上游成本预算。
+                当前定价方案：上游基础成本 × 1.35（35% 服务费，标准毛利率 25.93%）。
               </p>
         </div>
       </div>
-
-      <UpstreamBalancePanel />
 
       {stats && (
         <div className="stat-grid">
