@@ -123,6 +123,12 @@ export function initDb() {
   } catch (error) {
     console.error('[db] 无法创建用户名唯一索引，存在重复用户名，请先清理：', error.message);
   }
+  // 强制所有模型至少保留 35% 服务费，任何历史数据或导入都不能低于这个比例。
+  try {
+    db.prepare('UPDATE model_prices SET service_fee_rate = ? WHERE service_fee_rate IS NULL OR service_fee_rate < ?').run(0.35, 0.35);
+  } catch (error) {
+    console.error('[db] 无法执行最低服务费保护：', error.message);
+  }
   seedModels();
   seedAdmin();
 }
