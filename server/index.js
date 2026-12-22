@@ -1165,6 +1165,18 @@ app.get('/:file', (req, res, next) => {
   return res.type('text/plain').send(key);
 });
 
+app.get('/ai-setup.md', (req, res) => {
+  try {
+    const origin = (PLATFORM_BASE || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    const md = fs
+      .readFileSync(path.join(ROOT, 'server', 'ai-setup.md'), 'utf8')
+      .replaceAll('{{BASE_URL}}', origin);
+    res.type('text/markdown; charset=utf-8').set('Cache-Control', 'no-store').send(md);
+  } catch (error) {
+    res.status(500).type('text/plain').send(`AI setup guide unavailable: ${error.message}`);
+  }
+});
+
 if (fs.existsSync(WEB_DIST)) {
   app.use(express.static(WEB_DIST));
   app.use((req, res, next) => {

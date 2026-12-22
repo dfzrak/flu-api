@@ -995,6 +995,27 @@ function TutorialPage({ onNavigate }: { onNavigate: (page: string) => void }) {
         </button>
       </div>
 
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>让用户的 AI 自己帮你配置</h2>
+            <p>
+              复制下面这段话，发给用户的 Codex、Cursor、ChatGPT 或其他 AI。它会打开教程，按步骤帮用户配置模型。
+            </p>
+          </div>
+          <a className="btn btn-ghost btn-small" href="/ai-setup.md" target="_blank" rel="noreferrer">
+            打开 AI 教程
+          </a>
+        </div>
+        <pre className="code-block">
+{`请打开 ${window.location.origin}/ai-setup.md，按照里面的步骤帮我配置 [这里填软件名，例如 Codex、Cursor、Cline、Continue] 接入 ik API。
+只修改这个软件相关的配置，不要动其他文件；需要 API Key 时先问我，不要读取或上传我的隐私文件。`}
+        </pre>
+        <p className="muted small">
+          AI 教程会要求 AI 先备份配置、只修改指定客户端，并且让用户自己输入 API Key。不要把管理员密码或完整 Key 发给 AI。
+        </p>
+      </div>
+
       <div className="tutorial-steps">
         {steps.map((step) => (
           <div className="tutorial-step" key={step.title}>
