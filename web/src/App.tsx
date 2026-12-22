@@ -939,6 +939,10 @@ function WalletPage({
               创建充值订单
             </button>
           </div>
+          <p className="muted small">
+            你选择的是充值整数金额；创建订单后，V免签会生成实际支付金额（通常多 0.01 元随机零头，用于防止订单金额撞单）。
+            请以订单页显示的实付金额为准，到账金额等于实付金额。
+          </p>
         </div>
       </div>
 
@@ -946,7 +950,7 @@ function WalletPage({
         <div className="panel payment-panel">
           <div className="panel-head">
             <div>
-              <h2>订单 #{order.id} · {order.pay_amount || order.amount} 元</h2>
+              <h2>订单 #{order.id} · 实付 {order.pay_amount || order.amount} 元</h2>
               <p>请使用{order.method === 'alipay' ? '支付宝' : '微信'}扫码，按页面显示的识别金额支付</p>
             </div>
             <span className={`badge ${order.status === 'paid' ? 'badge-green' : 'badge-blue'}`}>
