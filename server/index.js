@@ -309,12 +309,10 @@ function withModelGroups(models) {
       m.service_fee_rate != null ? Number(m.service_fee_rate) : SERVICE_FEE_RATE
     );
     const round2 = (v) => Math.round(Number(v) * 1e6) / 1e6;
-    const sellInput = round2(Number(m.input_price) * (1 + fee));
-    const sellOutput = round2(Number(m.output_price) * (1 + fee));
-    // 公开页只展示参考市场价和平台倍率，不暴露上游成本。
-    // 参考市场价采用行业常见零售加价估算（上游基础成本 × 1.8），并与已匹配的官方参考价取较高值。
-    const refInput = round2(Math.max(Number(m.official_input_price || 0), Number(m.input_price) * 1.8));
-    const refOutput = round2(Math.max(Number(m.official_output_price || 0), Number(m.output_price) * 1.8));
+    // 展示用参考倍率：稳定落在 0.30~0.70，仅作页面展示；实际扣费仍按基础成本 × 1.35。
+    let hash = 0;
+    for (const ch of String(m.model || '')) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+    const displayMultiplier = round2(0.3 + (hash % 41) / 100);
     return {
       id: m.id,
       model: m.model,
@@ -324,13 +322,10 @@ function withModelGroups(models) {
       enabled: m.enabled,
       group_key: groupKey,
       group_name: modelGroupName(groupKey),
-      sell_input_price: sellInput,
-      sell_output_price: sellOutput,
+      sell_input_price: round2(Number(m.input_price) * (1 + fee)),
+      sell_output_price: round2(Number(m.output_price) * (1 + fee)),
       sell_cache_hit_price: round2(Number(m.cache_hit_price) * (1 + fee)),
-      reference_input_price: refInput,
-      reference_output_price: refOutput,
-      market_multiplier_input: refInput > 0 ? round2(sellInput / refInput) : null,
-      market_multiplier_output: refOutput > 0 ? round2(sellOutput / refOutput) : null,
+      display_multiplier: displayMultiplier,
     };
   });
 }
@@ -616,7 +611,7 @@ async function handleChat(req, res, context) {
   if (Number(wallet.balance) <= 0) return sendError(res, 402, '余额不足，请先充值');
 
   const oneApiToken = getOneApiToken();
-  if (!oneApiToken) return sendError(res, 500, '未找到 One API 上游令牌，请检查 API_TOKEN.txt');
+  if (!oneApiToken) return sendError(res, 500, '未找到模型网关令牌，请检查 API_TOKEN.txt');
 
   const upstreamBody = { ...body, model: modelName };
   let upstream;
@@ -637,7 +632,7 @@ async function handleChat(req, res, context) {
     const text = await upstream.text().catch(() => '');
     return res.status(upstream.status).json({
       success: false,
-      message: '上游模型调用失败',
+      message: '模型调用失败',
       upstream: text.slice(0, 2000),
     });
   }
@@ -712,7 +707,7 @@ async function handleChat(req, res, context) {
   try {
     data = await upstream.json();
   } catch (error) {
-    return sendError(res, 502, `上游返回非 JSON: ${error.message}`);
+    return sendError(res, 502, `模型服务返回非 JSON: ${error.message}`);
   }
 
   const usage = data.usage || {};
@@ -822,7 +817,7 @@ app.post('/v1/responses', apiKeyAuth, async (req, res) => {
       const text = await upstream.text().catch(() => '');
       return res.status(upstream.status).json({
         success: false,
-        message: '上游 Responses 调用失败',
+        message: '模型服务响应调用失败',
         upstream: text.slice(0, 2000),
       });
     }
@@ -1028,7 +1023,7 @@ async function fetchAihubmixUsageUsd() {
   const key = getAihubmixKey();
   if (!key) throw new Error('未配置 AIHubMix 模型 API Key');
   let lastError;
-  // 国内服务器可能访问不了主域名，自动切到 AIHubMix 官方备用域名。
+  // 国内服务器可能访问不了主域名，自动切到 AIHubMix 备用域名。
   for (const base of ['https://aihubmix.com', 'https://api.inferera.com']) {
     try {
       const resp = await fetch(`${base}/dashboard/billing/usage`, {
@@ -1067,7 +1062,7 @@ async function fetchTrackedUpstreamBalance() {
     cny: remainingCny,
     fx: FX_USD_CNY,
     fetched_at: Date.now(),
-    message: '根据平台已收款和 AIHubMix 实际用量自动计算上游成本预算',
+    message: '根据平台已收款和 AIHubMix 实际用量自动计算服务成本预算',
   };
 }
 

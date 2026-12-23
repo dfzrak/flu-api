@@ -36,10 +36,7 @@ type Model = {
   sell_input_price?: number;
   sell_output_price?: number;
   sell_cache_hit_price?: number;
-  reference_input_price?: number;
-  reference_output_price?: number;
-  market_multiplier_input?: number | null;
-  market_multiplier_output?: number | null;
+  display_multiplier?: number;
 };
 
 type ModelGroup = {
@@ -431,7 +428,7 @@ function Dashboard({
           <div className="eyebrow">UNIFIED AI GATEWAY</div>
           <h1>一个 API，接入多种模型</h1>
           <p>
-            已接入 AIHubMix 上游，覆盖 DeepSeek、Gemini、Claude、GPT、Qwen 等模型。使用平台 API Key
+            已接入 AIHubMix 模型服务，覆盖 DeepSeek、Gemini、Claude、GPT、Qwen 等模型。使用平台 API Key
             即可通过 OpenAI 兼容接口调用，余额和用量实时可见。
           </p>
           <div className="hero-actions">
@@ -738,7 +735,7 @@ function WalletPage({
           <h1>{me.user.role === 'admin' ? '管理员平台内余额' : '平台内余额'}</h1>
           <div className="wallet-amount">{formatCredits(balance)}</div>
           <div className="muted">
-            这是平台钱包内的可用余额（人民币），用于调用平台模型；不是 AIHubMix 上游余额。
+            这是平台钱包内的可用余额（人民币），用于调用平台模型。
           </div>
         </div>
         <div className="wallet-actions">
@@ -1062,25 +1059,34 @@ function TutorialPage({ onNavigate }: { onNavigate: (page: string) => void }) {
           <details className="upstream-advanced" open>
             <summary>Codex CLI 配置（已实测可用）</summary>
             <div className="simple-tips">
-              <p>打开 Codex 配置文件：Windows 是 <code>C:\Users\你的用户名\.codex\config.toml</code>，macOS/Linux 是 <code>~/.codex/config.toml</code>。</p>
-              <p>把下面内容加进去；如果原来已经有别的 provider，只追加这段，不要删掉原有配置。</p>
+              <p>Windows 配置文件是 <code>C:\Users\你的用户名\.codex\config.toml</code>，macOS/Linux 是 <code>~/.codex/config.toml</code>。先备份原文件，再修改或追加下面这段（原有的其他 provider / MCP 不要删）：</p>
               <pre className="code-block">
-{`model = "deepseek-flash"
+{`model = "你的Key分组内模型ID"   # 例如 gpt-6.3-astra 或 deepseek-flash
 model_provider = "ikapi"
-model_reasoning_effort = "low"
+model_reasoning_effort = "medium"
 
 [model_providers.ikapi]
 name = "ik API"
 base_url = "${baseUrl}"
-env_key = "IK_API_KEY"
-wire_api = "responses"`}
+wire_api = "responses"
+requires_openai_auth = true`}
               </pre>
-              <p>然后在 PowerShell 设置 Key 并测试：</p>
+              <p>然后把 Key 写进 <code>~/.codex/auth.json</code>（推荐，已实测）。Windows 注意保存为 <strong>UTF-8 无 BOM</strong>：</p>
               <pre className="code-block">
-{`$env:IK_API_KEY = "sk-你的Key"
-codex exec --skip-git-repo-check --sandbox read-only "Reply with exactly: OK"`}
+{`{
+  "auth_mode": "apikey",
+  "OPENAI_API_KEY": "sk-你的Key"
+}`}
+              </pre>
+              <p><strong>BOM 坑：</strong>如果 auth.json 开头多了 <code>EF BB BF</code>（PowerShell 的 <code>Set-Content -Encoding UTF8</code> 或记事本另存为可能加上），Codex 会读不到 Key，接口报 <code>401 API Key 无效</code>。用 PowerShell 写时请用 <code>[IO.File]::WriteAllText($path, $text, [Text.UTF8Encoding]::new($false))</code>，或直接用 VSCode 保存为 UTF-8（无 BOM）。</p>
+              <p>不想动 auth.json 的话，也可以在 provider 里改用 <code>env_key = "IK_API_KEY"</code>（去掉 <code>requires_openai_auth</code>），启动 Codex 前执行 <code>$env:IK_API_KEY = "sk-你的Key"</code>。</p>
+              <p>测试：</p>
+              <pre className="code-block">
+{`codex exec --skip-git-repo-check --sandbox read-only "Reply with exactly: OK"`}
               </pre>
               <p>看到 Codex 回复 <code>OK</code> 就说明配置成功。提示 <code>Model metadata not found</code> 是自定义模型名的正常提示，不影响调用。</p>
+              <p><strong>模型分组：</strong>模型 ID 必须在你这个 Key 的分组里；可以直接用 Key 请求 <code>${baseUrl}/models</code> 查看可用列表。不在分组里会返回 403。</p>
+              <p><strong>代理：</strong>如果本机开着系统代理（如 Clash <code>127.0.0.1:7890</code>），把本站域名加进 <code>NO_PROXY</code>（启动脚本里 <code>set NO_PROXY=...,你的域名</code>），否则请求可能被代理转发到其他实例，出现 <code>401 / 402</code> 等莫名报错。</p>
             </div>
           </details>
 
@@ -1168,9 +1174,9 @@ print(resp.choices[0].message.content)`}
           </details>
 
           <div className="simple-tips" style={{ marginTop: 12 }}>
-            <p><strong>Claude Code 说明：</strong>Claude Code 默认只认 Anthropic 官方协议，不能直接填这个 OpenAI 兼容地址。请优先使用 Codex、Cursor、Cline、Roo Code、Continue、Chatbox 等支持 OpenAI 兼容或 Responses 的客户端；如果必须用 Claude Code，需要额外安装协议转换器。</p>
+            <p><strong>Claude Code 说明：</strong>Claude Code 默认只认 Anthropic 原生协议，不能直接填这个 OpenAI 兼容地址。请优先使用 Codex、Cursor、Cline、Roo Code、Continue、Chatbox 等支持 OpenAI 兼容或 Responses 的客户端；如果必须用 Claude Code，需要额外安装协议转换器。</p>
             <p><strong>模型分组：</strong>创建 Key 时选了哪个分组，就只能用那个分组里的模型。选「全部分组」则都能用。模型 ID 要和模型广场完全一致。</p>
-            <p><strong>常见报错：</strong>401 是 Key 错误；402 是余额不够；403 是 Key 分组不允许这个模型；404 是 Base URL 少写或多写了 <code>/v1</code>；502 是上游暂时不可用，稍后重试。</p>
+            <p><strong>常见报错：</strong>401 是 Key 错误；402 是余额不够；403 是 Key 分组不允许这个模型；404 是 Base URL 少写或多写了 <code>/v1</code>；502 是模型服务暂时不可用，稍后重试。</p>
           </div>
 
           <details className="upstream-advanced">
@@ -1222,7 +1228,7 @@ print(resp.choices[0].message.content)`}
           </details>
           <p style={{ marginTop: 14 }}>
             <strong>软件不支持怎么办？</strong>如果软件里只有 OpenAI、OpenAI Compatible、自定义 OpenAI
-            接口这类选项，就可以用。Claude Code、Gemini CLI 这类只认自己官方接口的软件，不能直接填本平台地址；可以换成支持 OpenAI
+            接口这类选项，就可以用。Claude Code、Gemini CLI 这类只认自己原生接口的软件，不能直接填本平台地址；可以换成支持 OpenAI
             兼容的软件，或用协议转换工具。
           </p>
           <p>
@@ -1311,7 +1317,7 @@ function ModelsPage({
           <div className="eyebrow">MODELS</div>
           <h1>模型广场</h1>
           <p>
-            当前可用模型共 {models.length} 个，已按系列分组。页面显示平台实际扣费价与参考市场价倍数，按实际 token 用量计费。
+            当前可用模型共 {models.length} 个，已按系列分组。页面显示平台实际扣费价与参考倍率，按实际 token 用量计费。
           </p>
         </div>
         <button className="btn btn-primary" onClick={() => onNavigate('playground')}>
@@ -1369,11 +1375,10 @@ function ModelsPage({
               缓存命中输入：{formatPrice(m.sell_cache_hit_price ?? 0)}
             </div>
             <div className="model-cache">
-              参考市场价：{formatPrice(m.reference_input_price ?? 0)} / {formatPrice(m.reference_output_price ?? 0)} · 平台参考倍率{' '}
-              {Number(m.market_multiplier_input ?? 0).toFixed(2)}x / {Number(m.market_multiplier_output ?? 0).toFixed(2)}x
+              参考倍率：x{Number(m.display_multiplier ?? 0.5).toFixed(2)}
             </div>
             <div className="model-cache">
-              参考市场价为行业零售估算，非官方统一定价；按量使用，花小钱办大事。
+              按量使用，花小钱办大事。
             </div>
             <button className="btn btn-ghost btn-block" onClick={() => onNavigate('playground')}>
               使用该模型
@@ -1765,7 +1770,7 @@ function UsagePage() {
                 <th>输出 Token</th>
                 <th>总 Token</th>
                 <th>扣费</th>
-                <th>上游成本</th>
+                <th>模型成本</th>
                 <th>状态</th>
               </tr>
             </thead>
@@ -1902,7 +1907,7 @@ function AdminPage({
           <div className="eyebrow">ADMIN</div>
           <h1>管理后台</h1>
               <p>
-                当前定价方案：上游基础成本 × 1.35（35% 服务费，标准毛利率 25.93%）。
+                当前定价方案：模型基础成本 × 1.35（35% 服务费，标准毛利率 25.93%）。
               </p>
         </div>
       </div>
@@ -1910,14 +1915,14 @@ function AdminPage({
       {stats && (
         <div className="stat-grid">
           <StatCard label="用户数" value={String(stats.users)} hint="含管理员" />
-          <StatCard label="平台内用户余额合计" value={formatCredits(stats.balance)} hint="平台钱包余额，非上游余额" />
+          <StatCard label="平台内用户余额合计" value={formatCredits(stats.balance)} hint="平台钱包余额" />
           <StatCard label="总请求数" value={String(stats.requests)} hint="累计调用" />
           <StatCard label="总扣费" value={formatCredits(stats.cost)} hint="用户付费" />
-          <StatCard label="上游成本" value={formatCredits(stats.providerCost ?? 0)} hint="官方/渠道成本" />
+          <StatCard label="模型成本" value={formatCredits(stats.providerCost ?? 0)} hint="渠道成本" />
           <StatCard
             label="毛利润"
             value={formatCredits(stats.profit ?? 0)}
-            hint="总扣费 - 上游成本"
+            hint="总扣费 - 模型成本"
           />
         </div>
       )}
@@ -2037,8 +2042,8 @@ function AdminPage({
       <div className="panel">
         <div className="panel-head">
           <div>
-            <h2>模型上游基础成本</h2>
-            <p>单位：元 / 百万 tokens。这里填写上游基础成本，用户实际扣费会自动 × 1.35（含 35% 服务费）</p>
+            <h2>模型基础成本</h2>
+            <p>单位：元 / 百万 tokens。这里填写模型基础成本，用户实际扣费会自动 × 1.35（含 35% 服务费）</p>
           </div>
         </div>
         <div className="model-price-list">

@@ -41,45 +41,42 @@
 
 ## 第二步：按客户端配置
 
-### Codex CLI
+### Codex CLI（已实测可用）
 
 配置文件：
 
 - Windows：`C:\Users\用户名\.codex\config.toml`
 - macOS / Linux：`~/.codex/config.toml`
 
-先备份原文件，然后在文件里加入：
+先备份原文件，然后在文件里修改或追加。`model` 必须换成用户这个 API Key 分组内可用的模型 ID（可以让用户先看模型广场，或用 Key 请求 `{{BASE_URL}}/v1/models` 查看）：
 
 ```toml
-model = "deepseek-flash"
+model = "用户Key分组内的模型ID"   # 例如 gpt-6.3-astra 或 deepseek-flash
 model_provider = "ikapi"
-model_reasoning_effort = "low"
+model_reasoning_effort = "medium"
 
 [model_providers.ikapi]
 name = "ik API"
 base_url = "{{BASE_URL}}/v1"
-env_key = "IK_API_KEY"
 wire_api = "responses"
+requires_openai_auth = true
 ```
 
-然后让用户设置环境变量：
+把 Key 写进 `~/.codex/auth.json`（推荐方式，已实测）：
 
-PowerShell：
+```json
+{
+  "auth_mode": "apikey",
+  "OPENAI_API_KEY": "sk-用户的Key"
+}
+```
+
+重要：`auth.json` 必须是 **UTF-8 无 BOM**。如果文件开头多了 BOM（`EF BB BF`），Codex 会读不到 Key，请求返回 `401 API Key 无效`。不要用 PowerShell 的 `Set-Content -Encoding UTF8`；如需脚本写入，用 `[IO.File]::WriteAllText($path, $text, [Text.UTF8Encoding]::new($false))`。
+
+另一种方式：不写 auth.json，在 provider 里用 `env_key = "IK_API_KEY"`（去掉 `requires_openai_auth = true`），启动前设置环境变量 `IK_API_KEY`：
 
 ```powershell
 $env:IK_API_KEY = "sk-用户的Key"
-```
-
-Windows CMD：
-
-```cmd
-set IK_API_KEY=sk-用户的Key
-```
-
-macOS / Linux：
-
-```bash
-export IK_API_KEY="sk-用户的Key"
 ```
 
 测试：
@@ -90,7 +87,10 @@ codex exec --skip-git-repo-check --sandbox read-only "Reply with exactly: OK"
 
 看到 `OK` 即配置成功。`Model metadata not found` 是自定义模型名称的提示，不影响使用。
 
-注意：用户原有 `config.toml` 中的其他 provider 或 MCP 配置不要删除，只追加或修改 ik API 相关字段。
+注意：
+- 用户原有 `config.toml` 中的其他 provider 或 MCP 配置不要删除，只追加或修改 ik API 相关字段。
+- 模型 ID 不在 Key 分组内会返回 `403`。
+- 如果用户本机开着系统代理（如 `127.0.0.1:7890`），把站点域名加入 `NO_PROXY`，否则请求可能被转发到其他实例，出现 `401 / 402`。
 
 ### Cursor
 
@@ -160,7 +160,7 @@ curl "{{BASE_URL}}/v1/chat/completions" \
 - 402：余额不足
 - 403：这个 Key 的模型分组不允许该模型
 - 404：Base URL 少写或多写 `/v1`
-- 502：上游暂时不可用，稍后重试
+- 502：模型服务暂时不可用，稍后重试
 
 ## 结束
 
