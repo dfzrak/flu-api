@@ -249,6 +249,9 @@ export default function App() {
             <span>平台内余额</span>
             <strong>{formatCredits(me.wallet.balance)}</strong>
           </div>
+          <div className="muted small" style={{ marginTop: 10, lineHeight: 1.5 }}>
+            充值未到账请联系管理员：<strong>dfzrak</strong>
+          </div>
         </div>
       </aside>
 
@@ -769,6 +772,8 @@ function WalletPage({
           <p className="muted small">
             你选择的是充值金额。实际支付金额默认等于充值金额；如果同时存在同金额的未支付订单，V免签会自动加 0.01 元用于区分。
             请以订单页显示的实付金额为准，到账金额等于实付金额。
+            <br />
+            充值未到账请联系管理员：<strong>dfzrak</strong>
           </p>
         </div>
       </div>
