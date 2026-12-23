@@ -59,7 +59,7 @@ function inferVendorFromId(modelId) {
 
 // 模型名属于固定英文品牌名，不做翻译；仅把简介转成中文。
 export function chineseModelDescription(m) {
-  const modelName = String(m.model_name || m.model_id || '').replace(/\(free\)/gi, '（免费）').trim();
+  const modelName = String(m.model_name || m.model_id || '').replace(/\s*\(free\)/gi, '').replace(/（免费）/g, '').trim();
   const parts = [];
   const vendorKey = m.vendor || inferVendorFromId(m.model_id);
   const vendorCn = VENDOR_CN[vendorKey] || '';
@@ -95,9 +95,16 @@ export function chineseModelDescription(m) {
 
   if (m.retire_stage === 'deprecated') parts.push('已公告即将下线');
 
-  if (/\(free\)|-free$/i.test(`${m.model_name || ''} ${m.model_id || ''}`)) {
-    parts.push('当前可免费使用');
-  }
+  const id = String(m.model_id || m.model || '').toLowerCase();
+  let positioning = '通用场景';
+  if (id.includes('coding')) positioning = '编程与代码场景';
+  else if (/-free$|free/.test(id)) positioning = '低成本入门';
+  else if (/preview/.test(id)) positioning = '预览版';
+  else if (/reasoner|thinking/.test(id)) positioning = '推理增强';
+  else if (/flash|turbo|fast/.test(id)) positioning = '快速响应';
+  else if (/pro|max|opus|ultra/.test(id)) positioning = '高质量复杂任务';
+  else if (/mini|small|lite/.test(id)) positioning = '轻量低成本';
+  parts.push(`定位：${positioning}`);
 
   return `${parts.join('，')}。`;
 }

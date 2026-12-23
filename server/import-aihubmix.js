@@ -109,7 +109,7 @@ for (const m of models) {
   if (Number.isFinite(officialInputUsd) && Number.isFinite(officialOutputUsd)) officialMatched += 1;
   const row = {
     model: m.model_id,
-    display_name: m.model_name || m.model_id,
+    display_name: String(m.model_name || m.model_id || '').replace(/\s*\(free\)/gi, '').replace(/（免费）/g, ''),
     provider: m.vendor || 'AIHubMix',
     input_price: inputUsd * FX_USD_CNY,
     output_price: outputUsd * FX_USD_CNY,
