@@ -344,7 +344,7 @@ function AuthPage({ onAuth }: { onAuth: () => Promise<void> }) {
         </div>
         <h1>{mode === 'login' ? '登录你的工作台' : '创建平台账号'}</h1>
         <p className="muted">
-          统一管理 DeepSeek 等模型，余额、API Key 和用量都在一个地方。
+          统一管理多种模型，余额、API Key 和用量都在一个地方。
         </p>
         <form onSubmit={submit} className="form-stack">
           <label className="field">
@@ -390,8 +390,6 @@ function AuthPage({ onAuth }: { onAuth: () => Promise<void> }) {
         </div>
         <div className="auth-tip">
           首次登录后请在「安全设置」中修改默认密码。
-          <br />
-          AI 模型服务来自 AIHubMix
         </div>
       </div>
     </div>
@@ -429,8 +427,7 @@ function Dashboard({
           <div className="eyebrow">UNIFIED AI GATEWAY</div>
           <h1>一个 API，接入多种模型</h1>
           <p>
-            已接入 AIHubMix 模型服务，覆盖 DeepSeek、Gemini、Claude、GPT、Qwen 等模型。使用平台 API Key
-            即可通过 OpenAI 兼容接口调用，余额和用量实时可见。
+            多种模型统一接入。使用平台 API Key 即可通过统一兼容接口调用，余额和用量实时可见。
           </p>
           <div className="hero-actions">
             <button className="btn btn-primary" onClick={() => onNavigate('playground')}>
