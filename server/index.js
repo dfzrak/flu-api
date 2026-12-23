@@ -85,6 +85,7 @@ app.use((req, res, next) => {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   res.setHeader(
     'Content-Security-Policy',
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
@@ -329,7 +330,16 @@ function withModelGroups(models) {
 }
 
 app.get('/api/me/savings', sessionAuth, (req, res) => {
-  res.json({ success: true, savings: getUserSavings(req.user.id) });
+  const savings = getUserSavings(req.user.id);
+  res.json({
+    success: true,
+    savings: {
+      recharged: savings.recharged,
+      spent: savings.spent,
+      requests: savings.requests,
+      balance: savings.balance,
+    },
+  });
 });
 
 app.get('/api/models', (req, res) => {
