@@ -37,6 +37,7 @@ type Model = {
   sell_output_price?: number;
   sell_cache_hit_price?: number;
   display_multiplier?: number;
+  cache_supported?: boolean;
 };
 
 type ModelGroup = {
@@ -1317,7 +1318,7 @@ function ModelsPage({
           <div className="eyebrow">MODELS</div>
           <h1>模型广场</h1>
           <p>
-            当前可用模型共 {models.length} 个，已按系列分组。页面显示平台实际扣费价与参考倍率，按实际 token 用量计费。
+            当前可用模型共 {models.length} 个，已按系列分组。页面展示参考倍率与缓存支持情况，不显示具体价格。
           </p>
         </div>
         <button className="btn btn-primary" onClick={() => onNavigate('playground')}>
@@ -1361,24 +1362,11 @@ function ModelsPage({
             <h2>{m.display_name}</h2>
             <div className="model-id">{m.model}</div>
             <p className="muted">{m.description}</p>
-            <div className="price-grid">
-              <div>
-                <span>输入（平台价）</span>
-                <strong>{formatPrice(m.sell_input_price ?? 0)}</strong>
-              </div>
-              <div>
-                <span>输出（平台价）</span>
-                <strong>{formatPrice(m.sell_output_price ?? 0)}</strong>
-              </div>
-            </div>
-            <div className="model-cache">
-              缓存命中输入：{formatPrice(m.sell_cache_hit_price ?? 0)}
-            </div>
             <div className="model-cache">
               参考倍率：x{Number(m.display_multiplier ?? 0.5).toFixed(2)}
             </div>
             <div className="model-cache">
-              按量使用，花小钱办大事。
+              缓存：{m.cache_supported ? '支持' : '不支持'}
             </div>
             <button className="btn btn-ghost btn-block" onClick={() => onNavigate('playground')}>
               使用该模型

@@ -322,10 +322,8 @@ function withModelGroups(models) {
       enabled: m.enabled,
       group_key: groupKey,
       group_name: modelGroupName(groupKey),
-      sell_input_price: round2(Number(m.input_price) * (1 + fee)),
-      sell_output_price: round2(Number(m.output_price) * (1 + fee)),
-      sell_cache_hit_price: round2(Number(m.cache_hit_price) * (1 + fee)),
       display_multiplier: displayMultiplier,
+      cache_supported: Number(m.cache_hit_price) > 0,
     };
   });
 }
