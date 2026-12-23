@@ -69,8 +69,8 @@ import { MODEL_GROUPS, isKnownGroup, modelBelongsToGroup, modelGroupKey, modelGr
 
 initDb();
 
-// 每个付费模型的毛利保护：任何情况下服务费率不低于 35%，且每笔调用至少留 1 分钱毛利。
-const MIN_SERVICE_FEE_RATE = 0.35;
+// 每个付费模型的毛利保护：目标毛利率 10%，即售价 = 基础成本 / 0.9，每笔至少留 1 分钱毛利。
+const MIN_SERVICE_FEE_RATE = 1 / 9;
 
 const app = express();
 app.set('trust proxy', 'loopback');
@@ -309,7 +309,7 @@ function withModelGroups(models) {
       m.service_fee_rate != null ? Number(m.service_fee_rate) : SERVICE_FEE_RATE
     );
     const round2 = (v) => Math.round(Number(v) * 1e6) / 1e6;
-    // 展示用参考倍率：稳定落在 0.30~0.70，仅作页面展示；实际扣费仍按基础成本 × 1.35。
+    // 展示用参考倍率：稳定落在 0.30~0.70，仅作页面展示；实际扣费仍按目标 10% 毛利计算。
     let hash = 0;
     for (const ch of String(m.model || '')) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
     const displayMultiplier = round2(0.3 + (hash % 41) / 100);
@@ -1043,7 +1043,7 @@ async function fetchTrackedUpstreamBalance() {
     .prepare("SELECT COALESCE(SUM(credits), 0) AS total FROM payment_orders WHERE status = 'paid'")
     .get();
   const paidCny = (Number(paidRow.total) || 0) / 100;
-  const upstreamBudgetCny = paidCny / 1.35;
+  const upstreamBudgetCny = paidCny / (1 + 1 / 9);
   const usedCny = usedUsd * FX_USD_CNY;
   const remainingCny = upstreamBudgetCny - usedCny;
   return {

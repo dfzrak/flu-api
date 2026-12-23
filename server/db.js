@@ -110,7 +110,7 @@ export function initDb() {
 
   ensureColumn('model_prices', 'cache_hit_price', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('model_prices', 'time_factor_enabled', 'INTEGER NOT NULL DEFAULT 1');
-  ensureColumn('model_prices', 'service_fee_rate', 'REAL NOT NULL DEFAULT 0.2');
+  ensureColumn('model_prices', 'service_fee_rate', 'REAL NOT NULL DEFAULT 0.1111111111111111');
   ensureColumn('usage_logs', 'provider_cost', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('payment_orders', 'pay_amount', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('api_keys', 'model_group', "TEXT NOT NULL DEFAULT ''");
@@ -123,9 +123,10 @@ export function initDb() {
   } catch (error) {
     console.error('[db] 无法创建用户名唯一索引，存在重复用户名，请先清理：', error.message);
   }
-  // 强制所有模型至少保留 35% 服务费，任何历史数据或导入都不能低于这个比例。
+  // 所有模型至少保留约 11.11% 服务费，对应 10% 标准毛利率。
   try {
-    db.prepare('UPDATE model_prices SET service_fee_rate = ? WHERE service_fee_rate IS NULL OR service_fee_rate < ?').run(0.35, 0.35);
+    const targetFee = 1 / 9;
+    db.prepare('UPDATE model_prices SET service_fee_rate = ? WHERE service_fee_rate IS NULL OR service_fee_rate < ?').run(targetFee, targetFee);
   } catch (error) {
     console.error('[db] 无法执行最低服务费保护：', error.message);
   }
@@ -335,7 +336,7 @@ export function updateModelPrice(id, inputPrice, outputPrice, enabled, cacheHitP
   return db.prepare('SELECT * FROM model_prices WHERE id = ?').get(Number(id));
 }
 
-export function upsertImportedModel({ model, display_name, provider, input_price, output_price, cache_hit_price, description, time_factor_enabled = 0, service_fee_rate = 0.35, official_input_price, official_output_price }) {
+export function upsertImportedModel({ model, display_name, provider, input_price, output_price, cache_hit_price, description, time_factor_enabled = 0, service_fee_rate = 1 / 9, official_input_price, official_output_price }) {
   db.prepare(
     `INSERT INTO model_prices
       (model, display_name, provider, input_price, output_price, cache_hit_price, official_input_price, official_output_price, time_factor_enabled, service_fee_rate, enabled, description)
@@ -362,7 +363,7 @@ export function upsertImportedModel({ model, display_name, provider, input_price
     Number(official_input_price) || 0,
     Number(official_output_price) || 0,
     time_factor_enabled ? 1 : 0,
-    Number(service_fee_rate) || 0.35,
+    Number(service_fee_rate) || 1 / 9,
     description || ''
   );
 }

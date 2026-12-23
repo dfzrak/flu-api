@@ -120,7 +120,7 @@ for (const m of models) {
       (Number.isFinite(officialOutputUsd) ? officialOutputUsd : outputUsd) * FX_USD_CNY,
     description: chineseModelDescription(m),
     time_factor_enabled: 0,
-    service_fee_rate: 0.35,
+    service_fee_rate: SERVICE_FEE_RATE,
   };
   upsertImportedModel(row);
   byId.set(m.model_id, row);
