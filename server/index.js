@@ -323,7 +323,7 @@ function withModelGroups(models) {
       group_key: groupKey,
       group_name: modelGroupName(groupKey),
       display_multiplier: displayMultiplier,
-      cache_supported: Number(m.cache_hit_price) > 0,
+      sell_cache_hit_price: round2(Number(m.cache_hit_price) * (1 + fee)),
     };
   });
 }

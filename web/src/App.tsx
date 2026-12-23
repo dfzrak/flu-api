@@ -1317,9 +1317,7 @@ function ModelsPage({
         <div>
           <div className="eyebrow">MODELS</div>
           <h1>模型广场</h1>
-          <p>
-            当前可用模型共 {models.length} 个，已按系列分组。页面展示参考倍率与缓存支持情况，不显示具体价格。
-          </p>
+          <p>当前可用模型共 {models.length} 个。</p>
         </div>
         <button className="btn btn-primary" onClick={() => onNavigate('playground')}>
           去 Playground
@@ -1366,7 +1364,7 @@ function ModelsPage({
               参考倍率：x{Number(m.display_multiplier ?? 0.5).toFixed(2)}
             </div>
             <div className="model-cache">
-              缓存：{m.cache_supported ? '支持' : '不支持'}
+              缓存命中输入：{formatPrice(m.sell_cache_hit_price ?? 0)}
             </div>
             <button className="btn btn-ghost btn-block" onClick={() => onNavigate('playground')}>
               使用该模型
