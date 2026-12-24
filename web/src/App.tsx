@@ -1068,6 +1068,10 @@ function TutorialPage({ onNavigate }: { onNavigate: (page: string) => void }) {
 model_provider = "ikapi"
 model_reasoning_effort = "medium"
 
+# 长任务时模型可能长时间思考、暂时没有输出，放宽空闲超时和重试次数
+stream_idle_timeout_ms = 900000
+stream_max_retries = 10
+
 [model_providers.ikapi]
 name = "ik API"
 base_url = "${baseUrl}"

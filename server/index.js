@@ -2,6 +2,16 @@ import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { Agent, fetch as fetchUpstream } from 'undici';
+
+// 长任务（长时间推理）可能在几分钟内没有任何 SSE 数据；默认 fetch 的 bodyTimeout 是 5 分钟，
+// 会把正常的长任务误判为超时并导致客户端重连。这里显式放宽上游连接的空闲超时。
+const longStreamDispatcher = new Agent({
+  headersTimeout: 180000,
+  bodyTimeout: 900000,
+  keepAliveTimeout: 60000,
+  keepAliveMaxTimeout: 600000,
+});
 import {
   initDb,
   db,
@@ -624,8 +634,9 @@ async function handleChat(req, res, context) {
   const upstreamBody = { ...body, model: modelName };
   let upstream;
   try {
-    upstream = await fetch(`${ONEAPI_BASE}/v1/chat/completions`, {
+    upstream = await fetchUpstream(`${ONEAPI_BASE}/v1/chat/completions`, {
       method: 'POST',
+      dispatcher: longStreamDispatcher,
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${oneApiToken}`,
@@ -820,8 +831,9 @@ app.post('/v1/responses', apiKeyAuth, async (req, res) => {
     let lastError;
     for (const base of ['https://api.inferera.com', 'https://aihubmix.com']) {
       try {
-        upstream = await fetch(`${base}/v1/responses`, {
+        upstream = await fetchUpstream(`${base}/v1/responses`, {
           method: 'POST',
+          dispatcher: longStreamDispatcher,
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${key}`,

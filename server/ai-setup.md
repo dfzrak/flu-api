@@ -55,6 +55,10 @@ model = "用户Key分组内的模型ID"   # 例如 gpt-6.3-astra 或 deepseek-fl
 model_provider = "ikapi"
 model_reasoning_effort = "medium"
 
+# 长任务时模型可能长时间思考、暂时没有输出，放宽空闲超时和自动重试次数
+stream_idle_timeout_ms = 900000
+stream_max_retries = 10
+
 [model_providers.ikapi]
 name = "ik API"
 base_url = "{{BASE_URL}}/v1"
