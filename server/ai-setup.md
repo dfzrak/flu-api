@@ -37,14 +37,26 @@
 5. 选择模型分组：不确定就选「全部分组」
 6. 复制 `sk-` 开头的 Key
 
-让用户自己把 Key 放进对应软件或环境变量。你可以告诉用户放在哪里，但不要主动读取用户剪贴板，也不要把完整 Key 输出到聊天里。
+让用户把 `sk-` 开头的 Key 提供给你，由你写入对应软件的本地配置（Codex 写入 `auth.json`）。不要主动读取用户剪贴板，也不要把完整 Key 输出到聊天里或写进公开文件。
 
 ## 第二步：按客户端配置
+
+### 配置 Codex 时你必须全部做完
+
+如果用户使用 Codex，不要只给步骤，直接按下面完成：
+
+1. 备份 `config.toml` 和 `auth.json`（如果存在）
+2. 把统一配置写入 `config.toml`（只保留 ikapi 这一套，不要同时写两套 provider）
+3. 把 Key 写入 `auth.json`，必须是 UTF-8 无 BOM
+4. 运行下方测试命令，确认返回 `OK`
+5. 把测试结果告诉用户
+
+不要使用 `env_key` 或环境变量方式，也不要让用户在“两套配置”里自己选。
 
 ### Codex CLI（已实测可用）
 
 > **重要：长任务防重连**
-> 如果 Codex 在长任务、长对话时反复重连，必须在 `config.toml` 顶部加入下面两行，然后完全退出并重新打开 Codex：
+> 如果 Codex 在长任务、长对话时反复重连，必须在 `config.toml` 的 `[model_providers.ikapi]` 段里加入下面两行，然后完全退出并重新打开 Codex：
 > ```toml
 > stream_idle_timeout_ms = 900000
 > stream_max_retries = 10
@@ -63,15 +75,15 @@ model = "用户Key分组内的模型ID"   # 例如 gpt-6.3-astra 或 deepseek-fl
 model_provider = "ikapi"
 model_reasoning_effort = "medium"
 
-# 长任务时模型可能长时间思考、暂时没有输出，放宽空闲超时和自动重试次数
-stream_idle_timeout_ms = 900000
-stream_max_retries = 10
-
 [model_providers.ikapi]
 name = "ik API"
 base_url = "{{BASE_URL}}/v1"
 wire_api = "responses"
 requires_openai_auth = true
+
+# 长任务时模型可能长时间思考、暂时没有输出，放宽空闲超时和自动重试次数
+stream_idle_timeout_ms = 900000
+stream_max_retries = 10
 ```
 
 把 Key 写进 `~/.codex/auth.json`（推荐方式，已实测）：
@@ -85,11 +97,7 @@ requires_openai_auth = true
 
 重要：`auth.json` 必须是 **UTF-8 无 BOM**。如果文件开头多了 BOM（`EF BB BF`），Codex 会读不到 Key，请求返回 `401 API Key 无效`。不要用 PowerShell 的 `Set-Content -Encoding UTF8`；如需脚本写入，用 `[IO.File]::WriteAllText($path, $text, [Text.UTF8Encoding]::new($false))`。
 
-另一种方式：不写 auth.json，在 provider 里用 `env_key = "IK_API_KEY"`（去掉 `requires_openai_auth = true`），启动前设置环境变量 `IK_API_KEY`：
-
-```powershell
-$env:IK_API_KEY = "sk-用户的Key"
-```
+Codex 只有这一种配置方式：**写 `config.toml` + 写 `auth.json`**。不要改用 `env_key` 或环境变量方式，用户换终端或重启后容易失效。
 
 测试：
 

@@ -1010,7 +1010,7 @@ function TutorialPage({ onNavigate }: { onNavigate: (page: string) => void }) {
 stream_max_retries = 10`}
         </pre>
         <p className="muted small">
-          放在 config.toml 最上面即可。已经配置过 Codex 的用户也要单独加上这两行；不加的话，短对话正常，长任务容易重连。
+          这两行放在 <code>[model_providers.ikapi]</code> 这一段的最后，不要放在文件最上面。已经配置过 Codex 的用户也要单独加上；不加的话，短对话正常，长任务容易重连。
         </p>
       </div>
 
@@ -1027,11 +1027,11 @@ stream_max_retries = 10`}
           </a>
         </div>
         <pre className="code-block">
-{`请打开 ${window.location.origin}/ai-setup.md，按照里面的步骤帮我配置 [这里填软件名，例如 Codex、Cursor、Cline、Continue] 接入 ik API。
-只修改这个软件相关的配置，不要动其他文件；需要 API Key 时先问我，不要读取或上传我的隐私文件。`}
+{`请打开 ${window.location.origin}/ai-setup.md，按照里面的步骤帮我全部配置好 [这里填软件名，例如 Codex、Cursor、Cline、Continue] 接入 ik API。
+如果是 Codex，请直接写好 config.toml 和 auth.json 并测试；只修改这个软件相关的配置，不要动其他文件；需要 API Key 时先问我，不要读取或上传我的隐私文件。`}
         </pre>
         <p className="muted small">
-          AI 教程会要求 AI 先备份配置、只修改指定客户端，并且让用户自己输入 API Key。不要把管理员密码或完整 Key 发给 AI。
+          AI 教程规定 Codex 只有一套配置：写 <code>config.toml</code> + <code>auth.json</code>，不再提供环境变量方案。AI 会先备份配置、只修改指定客户端，并在写入后执行测试。
         </p>
       </div>
 
@@ -1087,15 +1087,13 @@ stream_max_retries = 10`}
 model_provider = "ikapi"
 model_reasoning_effort = "medium"
 
-# 长任务时模型可能长时间思考、暂时没有输出，放宽空闲超时和重试次数
-stream_idle_timeout_ms = 900000
-stream_max_retries = 10
-
 [model_providers.ikapi]
 name = "ik API"
 base_url = "${baseUrl}"
 wire_api = "responses"
-requires_openai_auth = true`}
+requires_openai_auth = true
+stream_idle_timeout_ms = 900000
+stream_max_retries = 10`}
               </pre>
               <p>然后把 Key 写进 <code>~/.codex/auth.json</code>（推荐，已实测）。Windows 注意保存为 <strong>UTF-8 无 BOM</strong>：</p>
               <pre className="code-block">
@@ -1105,7 +1103,7 @@ requires_openai_auth = true`}
 }`}
               </pre>
               <p><strong>BOM 坑：</strong>如果 auth.json 开头多了 <code>EF BB BF</code>（PowerShell 的 <code>Set-Content -Encoding UTF8</code> 或记事本另存为可能加上），Codex 会读不到 Key，接口报 <code>401 API Key 无效</code>。用 PowerShell 写时请用 <code>[IO.File]::WriteAllText($path, $text, [Text.UTF8Encoding]::new($false))</code>，或直接用 VSCode 保存为 UTF-8（无 BOM）。</p>
-              <p>不想动 auth.json 的话，也可以在 provider 里改用 <code>env_key = "IK_API_KEY"</code>（去掉 <code>requires_openai_auth</code>），启动 Codex 前执行 <code>$env:IK_API_KEY = "sk-你的Key"</code>。</p>
+              <p><strong>只用这一种配置：</strong>写 <code>config.toml</code> + 写 <code>auth.json</code>，不要改用 <code>env_key</code> 或环境变量方式。</p>
               <p>测试：</p>
               <pre className="code-block">
 {`codex exec --skip-git-repo-check --sandbox read-only "Reply with exactly: OK"`}
@@ -1203,7 +1201,7 @@ print(resp.choices[0].message.content)`}
             <p><strong>Claude Code 说明：</strong>Claude Code 默认只认 Anthropic 原生协议，不能直接填这个 OpenAI 兼容地址。请优先使用 Codex、Cursor、Cline、Roo Code、Continue、Chatbox 等支持 OpenAI 兼容或 Responses 的客户端；如果必须用 Claude Code，需要额外安装协议转换器。</p>
             <p><strong>模型分组：</strong>创建 Key 时选了哪个分组，就只能用那个分组里的模型。选「全部分组」则都能用。模型 ID 要和模型广场完全一致。</p>
             <p><strong>常见报错：</strong>401 是 Key 错误；402 是余额不够；403 是 Key 分组不允许这个模型；404 是 Base URL 少写或多写了 <code>/v1</code>；502 是模型服务暂时不可用，稍后重试。</p>
-            <p><strong>长任务反复重连：</strong>打开 Codex 的 <code>config.toml</code>，在最上面加 <code>stream_idle_timeout_ms = 900000</code> 和 <code>stream_max_retries = 10</code>，保存后完全退出并重新打开 Codex。</p>
+            <p><strong>长任务反复重连：</strong>打开 Codex 的 <code>config.toml</code>，在 <code>[model_providers.ikapi]</code> 段里加 <code>stream_idle_timeout_ms = 900000</code> 和 <code>stream_max_retries = 10</code>，保存后完全退出并重新打开 Codex。</p>
           </div>
 
           <details className="upstream-advanced">
