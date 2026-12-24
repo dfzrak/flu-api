@@ -652,7 +652,9 @@ async function handleChat(req, res, context) {
     res.setHeader('Content-Type', contentType || 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
     res.setHeader('X-Platform-Model', modelName);
+    res.flushHeaders();
 
     let sseBuffer = '';
     let streamText = '';
@@ -838,7 +840,9 @@ app.post('/v1/responses', apiKeyAuth, async (req, res) => {
       res.setHeader('Content-Type', contentType || 'text/event-stream; charset=utf-8');
       res.setHeader('Cache-Control', 'no-cache');
       res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
       res.setHeader('X-Platform-Model', modelName);
+      res.flushHeaders();
 
       let sseBuffer = '';
       let usage = null;
@@ -1202,6 +1206,6 @@ const server = app.listen(PORT, '127.0.0.1', () => {
   console.log(`One API upstream: ${ONEAPI_BASE}`);
   console.log(`Default admin: admin / ${ADMIN_PASSWORD}`);
 });
-server.headersTimeout = 20000;
-server.requestTimeout = 60000;
-server.keepAliveTimeout = 5000;
+server.headersTimeout = 66000;
+server.requestTimeout = 300000;
+server.keepAliveTimeout = 65000;
