@@ -1388,16 +1388,6 @@ function ModelsPage({
             <h2>{m.display_name}</h2>
             <div className="model-id">{m.model}</div>
             <p className="muted">{m.description}</p>
-            <div className="model-price-grid">
-              <div>
-                <span>输入 / 百万 tokens</span>
-                <strong>{formatUnitPrice(m.sell_input_price ?? 0)}</strong>
-              </div>
-              <div>
-                <span>输出 / 百万 tokens</span>
-                <strong>{formatUnitPrice(m.sell_output_price ?? 0)}</strong>
-              </div>
-            </div>
             <div className="model-cache">
               缓存命中输入：{formatUnitPrice(m.sell_cache_hit_price ?? 0)} / 百万 tokens
             </div>
@@ -1849,6 +1839,7 @@ function MessagesPage({ me }: { me: Me }) {
   const isAdmin = me.user.role === 'admin';
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [users, setUsers] = useState<any[]>([]);
   const [activeUser, setActiveUser] = useState<number | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1862,6 +1853,10 @@ function MessagesPage({ me }: { me: Me }) {
     const data = await api<{ conversations: Conversation[] }>('/api/admin/messages');
     setConversations(data.conversations || []);
   };
+  const loadUsers = async () => {
+    const data = await api<{ users: any[] }>('/api/admin/users');
+    setUsers((data.users || []).filter((u) => u.role !== 'admin'));
+  };
   const loadAdminThread = async (userId: number) => {
     const data = await api<{ messages: ChatMessage[] }>(`/api/admin/messages/${userId}`);
     setMessages(data.messages || []);
@@ -1872,6 +1867,7 @@ function MessagesPage({ me }: { me: Me }) {
       try {
         if (isAdmin) {
           await loadConversations();
+          await loadUsers();
           if (activeUser) await loadAdminThread(activeUser);
         } else {
           await loadUserThread();
@@ -1914,6 +1910,19 @@ function MessagesPage({ me }: { me: Me }) {
     }
   };
 
+  const convMap = new Map(conversations.map((c) => [c.user_id, c]));
+  const adminUserList = users
+    .map((u) => {
+      const c = convMap.get(u.id);
+      return {
+        user_id: u.id,
+        username: u.username,
+        unread: c?.unread || 0,
+        last_body: c?.last_body || '点击开始私信',
+      };
+    })
+    .sort((a, b) => b.unread - a.unread || a.username.localeCompare(b.username));
+
   return (
     <div className="page-stack">
       <div className="page-head">
@@ -1929,8 +1938,8 @@ function MessagesPage({ me }: { me: Me }) {
       <div className={`messages-layout ${isAdmin ? 'is-admin' : ''}`}>
         {isAdmin && (
           <div className="conversation-list">
-            {conversations.length === 0 && <div className="muted small">还没有用户发来消息</div>}
-            {conversations.map((c) => (
+            {adminUserList.length === 0 && <div className="muted small">还没有用户</div>}
+            {adminUserList.map((c) => (
               <button
                 key={c.user_id}
                 className={`conversation-item ${activeUser === c.user_id ? 'active' : ''}`}
