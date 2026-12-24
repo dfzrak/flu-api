@@ -48,6 +48,10 @@ import {
   getSetting,
   setSetting,
   getUserSavings,
+  createMessage,
+  listMessagesForUser,
+  markMessagesRead,
+  listAdminConversations,
 } from './db.js';
 import {
   hashPassword,
@@ -1022,6 +1026,44 @@ app.get('/v1/models', apiKeyAuth, (req, res) => {
     .filter((m) => !req.apiKey.model_group || modelBelongsToGroup(m, req.apiKey.model_group))
     .map((m) => ({ id: m.model, object: 'model', created: 0, owned_by: m.provider }));
   res.json({ object: 'list', data: models });
+});
+
+app.get('/api/messages', sessionAuth, (req, res) => {
+  if (req.user.role === 'admin') {
+    return res.json({ success: true, conversations: listAdminConversations() });
+  }
+  markMessagesRead(req.user.id, 'user');
+  res.json({ success: true, messages: listMessagesForUser(req.user.id) });
+});
+
+app.post('/api/messages', sessionAuth, (req, res) => {
+  const body = String(req.body?.body || '').trim();
+  if (!body) return sendError(res, 400, '消息不能为空');
+  if (body.length > 2000) return sendError(res, 400, '消息不能超过 2000 字');
+  if (req.user.role === 'admin') {
+    const userId = Number(req.body?.userId);
+    if (!userId) return sendError(res, 400, '请选择用户');
+    return res.json({ success: true, message: createMessage(userId, 'admin', req.user.id, body) });
+  }
+  res.json({ success: true, message: createMessage(req.user.id, 'user', req.user.id, body) });
+});
+
+app.get('/api/admin/messages', adminAuth, (req, res) => {
+  res.json({ success: true, conversations: listAdminConversations() });
+});
+
+app.get('/api/admin/messages/:userId', adminAuth, (req, res) => {
+  const userId = Number(req.params.userId);
+  markMessagesRead(userId, 'admin');
+  res.json({ success: true, messages: listMessagesForUser(userId) });
+});
+
+app.post('/api/admin/messages/:userId', adminAuth, (req, res) => {
+  const userId = Number(req.params.userId);
+  const body = String(req.body?.body || '').trim();
+  if (!body) return sendError(res, 400, '消息不能为空');
+  if (body.length > 2000) return sendError(res, 400, '消息不能超过 2000 字');
+  res.json({ success: true, message: createMessage(userId, 'admin', req.user.id, body) });
 });
 
 app.get('/api/admin/users', adminAuth, (req, res) => {

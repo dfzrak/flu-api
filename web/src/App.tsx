@@ -151,6 +151,7 @@ function NavIcon({ name }: { name: string }) {
     models: '▦',
     keys: '⚿',
     playground: '▶',
+    messages: '✉',
     usage: '≡',
     tutorial: '?',
     admin: '⚙',
@@ -224,9 +225,10 @@ export default function App() {
             ['dashboard', '概览'],
             ['tutorial', '使用教程'],
             ['wallet', '钱包'],
-            ['models', '模型广场'],
             ['keys', 'API Key'],
+            ['models', '模型广场'],
             ['playground', 'Playground'],
+            ['messages', '消息'],
             ['usage', '用量日志'],
           ].map(([key, label]) => (
             <button
@@ -253,8 +255,8 @@ export default function App() {
             <span>平台内余额</span>
             <strong>{formatCredits(me.wallet.balance)}</strong>
           </div>
-          <div className="muted small" style={{ marginTop: 10, lineHeight: 1.5 }}>
-            充值未到账请联系管理员：<strong>dfzrak</strong>
+          <div className="sidebar-contact">
+            未到账请联系管理员vx：<strong>dfzrak</strong>
           </div>
         </div>
       </aside>
@@ -291,7 +293,10 @@ export default function App() {
             <PlaygroundPage models={models} onRefresh={refreshMe} />
           )}
           {page === 'usage' && <UsagePage />}
-          {page === 'admin' && <AdminPage notify={notify} onModelsChange={refreshModels} />}
+          {page === 'messages' && <MessagesPage me={me} />}
+          {page === 'admin' && (
+            <AdminPage notify={notify} onModelsChange={refreshModels} onNavigate={setPage} />
+          )}
         </div>
       </main>
 
@@ -308,6 +313,7 @@ function pageTitle(page: string) {
       models: '模型广场',
       keys: 'API Key 管理',
       playground: 'Playground',
+      messages: '消息',
       usage: '用量日志',
       admin: '管理后台',
     }[page] || '概览'
@@ -989,41 +995,12 @@ function TutorialPage({ onNavigate }: { onNavigate: (page: string) => void }) {
         </button>
       </div>
 
-      <div className="tutorial-api-box">
-        <div>
-          <strong>API Base URL</strong>
-          <code>{baseUrl}</code>
-        </div>
-        <button className="btn btn-ghost btn-small" onClick={copyBase}>
-          {copied ? '已复制' : '复制地址'}
-        </button>
-      </div>
-
-      <div className="panel">
-        <div className="panel-head">
-          <div>
-            <h2>Codex 长任务必须加这两行</h2>
-            <p>
-              如果 Codex 在长任务、长对话时反复重连，是因为模型长时间思考、暂时没有输出，客户端误以为断线了。请把下面两行加到 Codex 的 config.toml 里，然后完全退出并重新打开 Codex。
-            </p>
-          </div>
-          <span className="badge badge-blue">重要</span>
-        </div>
-        <pre className="code-block">
-{`stream_idle_timeout_ms = 900000
-stream_max_retries = 10`}
-        </pre>
-        <p className="muted small">
-          这两行放在 <code>[model_providers.ikapi]</code> 这一段的最后，不要放在文件最上面。已经配置过 Codex 的用户也要单独加上；不加的话，短对话正常，长任务容易重连。
-        </p>
-      </div>
-
       <div className="panel">
         <div className="panel-head">
           <div>
             <h2>让用户的 AI 自己帮你配置</h2>
             <p>
-              复制下面这段话，发给用户的 Codex、Cursor、ChatGPT 或其他 AI。它会打开教程，按步骤帮用户配置模型。
+              把下面这段话发给你的 AI，让它直接帮你配置好。
             </p>
           </div>
           <a className="btn btn-ghost btn-small" href="/ai-setup.md" target="_blank" rel="noreferrer">
@@ -1035,8 +1012,18 @@ stream_max_retries = 10`}
 如果是 Codex，请直接写好 config.toml 和 auth.json 并测试；只修改这个软件相关的配置，不要动其他文件；需要 API Key 时先问我，不要读取或上传我的隐私文件。`}
         </pre>
         <p className="muted small">
-          AI 教程规定 Codex 只有一套配置：写 <code>config.toml</code> + <code>auth.json</code>，不再提供环境变量方案。AI 会先备份配置、只修改指定客户端，并在写入后执行测试。
+          AI 会先备份配置、只修改指定客户端，并自动测试。
         </p>
+      </div>
+
+      <div className="tutorial-api-box">
+        <div>
+          <strong>API Base URL</strong>
+          <code>{baseUrl}</code>
+        </div>
+        <button className="btn btn-ghost btn-small" onClick={copyBase}>
+          {copied ? '已复制' : '复制地址'}
+        </button>
       </div>
 
       <div className="tutorial-steps">
@@ -1099,6 +1086,7 @@ requires_openai_auth = true
 stream_idle_timeout_ms = 900000
 stream_max_retries = 10`}
               </pre>
+              <p className="muted small">上面已包含长任务防重连参数，不需要再单独配置。</p>
               <p>然后把 Key 写进 <code>~/.codex/auth.json</code>（推荐，已实测）。Windows 注意保存为 <strong>UTF-8 无 BOM</strong>：</p>
               <pre className="code-block">
 {`{
@@ -1352,6 +1340,8 @@ function ModelsPage({
         </button>
       </div>
 
+      <div className="models-claim">本站保证全部满血模型，不掺水，欢迎测试</div>
+
       <div className="group-tabs">
         <button
           className={`group-tab ${activeGroup === 'all' ? 'active' : ''}`}
@@ -1385,9 +1375,11 @@ function ModelsPage({
               <div className="model-logo">{m.provider.slice(0, 2).toUpperCase()}</div>
               <div className="model-card-tags">
                 {m.display_multiplier != null && (
-                  <span className="model-rate-badge" title="线路倍率">
-                    <span className="model-rate-label">倍率</span>
-                    <strong>×{Number(m.display_multiplier).toFixed(1)}</strong>
+                  <span className="model-rate-badge" title="模型倍率">
+                    <svg className="rate-bolt" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5Z" />
+                    </svg>
+                    <strong>{Number(m.display_multiplier).toFixed(1)}x</strong>
                   </span>
                 )}
                 <span className="badge badge-blue">{m.group_name || '其他模型'}</span>
@@ -1835,12 +1827,176 @@ function UsagePage() {
   );
 }
 
+type ChatMessage = {
+  id: number;
+  user_id: number;
+  sender_role: string;
+  sender_id: number;
+  body: string;
+  created_at: number;
+};
+
+type Conversation = {
+  user_id: number;
+  username: string;
+  last_at: number;
+  total: number;
+  unread: number;
+  last_body: string;
+};
+
+function MessagesPage({ me }: { me: Me }) {
+  const isAdmin = me.user.role === 'admin';
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeUser, setActiveUser] = useState<number | null>(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const loadUserThread = async () => {
+    const data = await api<{ messages: ChatMessage[] }>('/api/messages');
+    setMessages(data.messages || []);
+  };
+  const loadConversations = async () => {
+    const data = await api<{ conversations: Conversation[] }>('/api/admin/messages');
+    setConversations(data.conversations || []);
+  };
+  const loadAdminThread = async (userId: number) => {
+    const data = await api<{ messages: ChatMessage[] }>(`/api/admin/messages/${userId}`);
+    setMessages(data.messages || []);
+  };
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        if (isAdmin) {
+          await loadConversations();
+          if (activeUser) await loadAdminThread(activeUser);
+        } else {
+          await loadUserThread();
+        }
+      } catch (err: any) {
+        setError(err.message || '加载消息失败');
+      }
+    };
+    load();
+    const timer = window.setInterval(load, 5000);
+    return () => window.clearInterval(timer);
+  }, [isAdmin, activeUser]);
+
+  const send = async () => {
+    const body = text.trim();
+    if (!body) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (isAdmin) {
+        if (!activeUser) {
+          setError('请先选择用户');
+          return;
+        }
+        await api(`/api/admin/messages/${activeUser}`, {
+          method: 'POST',
+          body: JSON.stringify({ body }),
+        });
+        await loadAdminThread(activeUser);
+        await loadConversations();
+      } else {
+        await api('/api/messages', { method: 'POST', body: JSON.stringify({ body }) });
+        await loadUserThread();
+      }
+      setText('');
+    } catch (err: any) {
+      setError(err.message || '发送失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="page-stack">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">MESSAGES</div>
+          <h1>消息</h1>
+          <p>{isAdmin ? '选择用户，直接私信对方。' : '有问题可以直接联系管理员，管理员回复会显示在这里。'}</p>
+        </div>
+      </div>
+
+      {error && <div className="panel muted">{error}</div>}
+
+      <div className={`messages-layout ${isAdmin ? 'is-admin' : ''}`}>
+        {isAdmin && (
+          <div className="conversation-list">
+            {conversations.length === 0 && <div className="muted small">还没有用户发来消息</div>}
+            {conversations.map((c) => (
+              <button
+                key={c.user_id}
+                className={`conversation-item ${activeUser === c.user_id ? 'active' : ''}`}
+                onClick={() => setActiveUser(c.user_id)}
+              >
+                <div className="conversation-top">
+                  <strong>{c.username}</strong>
+                  {c.unread > 0 && <span className="unread-dot">{c.unread}</span>}
+                </div>
+                <div className="conversation-last">{c.last_body}</div>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="message-thread panel">
+          <div className="message-list">
+            {messages.length === 0 && (
+              <div className="muted small">
+                {isAdmin ? '选择左侧用户开始私信' : '还没有消息，直接发一条给管理员。'}
+              </div>
+            )}
+            {messages.map((m) => (
+              <div
+                key={m.id}
+                className={`message-row ${m.sender_role === 'admin' ? 'from-admin' : 'from-user'}`}
+              >
+                <div className="message-bubble">
+                  <div className="message-meta">
+                    {m.sender_role === 'admin' ? '管理员' : '用户'} · {formatTime(m.created_at)}
+                  </div>
+                  <div className="message-body">{m.body}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="message-compose">
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={isAdmin ? '给用户发消息...' : '给管理员留言...'}
+              rows={3}
+              maxLength={2000}
+            />
+            <button
+              className="btn btn-primary"
+              disabled={busy || !text.trim() || (isAdmin && !activeUser)}
+              onClick={send}
+            >
+              {busy ? '发送中...' : '发送'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function AdminPage({
   notify,
   onModelsChange,
+  onNavigate,
 }: {
   notify: (msg: string) => void;
   onModelsChange: () => Promise<void>;
+  onNavigate: (page: string) => void;
 }) {
   const [users, setUsers] = useState<any[]>([]);
   const USERS_PER_PAGE = 6;
@@ -1947,6 +2103,18 @@ function AdminPage({
               <p>
                 当前定价方案：最终售价 = 模型基础成本 × 2.5（毛利率 60%）。
               </p>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>用户私信</h2>
+            <p>私信用户，用户会在「消息」里收到并可以回复。</p>
+          </div>
+          <button className="btn btn-primary btn-small" onClick={() => onNavigate('messages')}>
+            打开消息
+          </button>
         </div>
       </div>
 

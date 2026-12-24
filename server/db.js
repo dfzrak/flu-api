@@ -101,11 +101,22 @@ export function initDb() {
       updated_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      sender_role TEXT NOT NULL,
+      sender_id INTEGER NOT NULL,
+      body TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      read_at INTEGER
+    );
+
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_keys_user ON api_keys(user_id);
     CREATE INDEX IF NOT EXISTS idx_usage_user ON usage_logs(user_id);
     CREATE INDEX IF NOT EXISTS idx_tx_user ON wallet_transactions(user_id);
     CREATE INDEX IF NOT EXISTS idx_payment_user ON payment_orders(user_id);
+    CREATE INDEX IF NOT EXISTS idx_messages_user ON messages(user_id);
   `);
 
   ensureColumn('model_prices', 'cache_hit_price', 'REAL NOT NULL DEFAULT 0');
@@ -471,8 +482,41 @@ export function recordUsage({
   }
 }
 
-export function listUsers() {
+export function createMessage(userId, senderRole, senderId, body) {
+  const text = String(body || '').trim().slice(0, 2000);
+  if (!text) throw new Error('消息不能为空');
+  const result = db
+    .prepare('INSERT INTO messages (user_id, sender_role, sender_id, body, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(Number(userId), senderRole, Number(senderId), text, now());
+  return db.prepare('SELECT * FROM messages WHERE id = ?').get(Number(result.lastInsertRowid));
+}
+
+export function listMessagesForUser(userId) {
+  return db.prepare('SELECT * FROM messages WHERE user_id = ? ORDER BY id ASC LIMIT 500').all(Number(userId));
+}
+
+export function markMessagesRead(userId, readerRole) {
+  const sender = readerRole === 'admin' ? 'user' : 'admin';
+  db.prepare('UPDATE messages SET read_at = ? WHERE user_id = ? AND sender_role = ? AND read_at IS NULL').run(
+    now(),
+    Number(userId),
+    sender
+  );
+}
+
+export function listAdminConversations() {
   return db
+    .prepare(
+      `SELECT m.user_id, u.username, MAX(m.created_at) AS last_at, COUNT(*) AS total,
+        SUM(CASE WHEN m.sender_role = 'user' AND m.read_at IS NULL THEN 1 ELSE 0 END) AS unread,
+        (SELECT body FROM messages WHERE user_id = m.user_id ORDER BY id DESC LIMIT 1) AS last_body
+       FROM messages m JOIN users u ON u.id = m.user_id
+       GROUP BY m.user_id ORDER BY last_at DESC`
+    )
+    .all();
+}
+
+export function listUsers() {  return db
     .prepare(
       `SELECT u.id, u.username, u.role, u.status, u.created_at, w.balance
        FROM users u LEFT JOIN wallets w ON w.user_id = u.id
