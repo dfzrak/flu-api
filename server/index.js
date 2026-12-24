@@ -609,6 +609,28 @@ function extractTextFromMessages(messages) {
     .join('\n');
 }
 
+// 发请求前按最坏情况预估一次调用的最高扣费，余额不够直接拒绝，避免扣成负数。
+function estimateRequestMaxCostCents(model, body, promptText) {
+  const promptTokens = estimateTokens(promptText);
+  const requestedMax = Number(
+    body?.max_output_tokens ?? body?.max_tokens ?? body?.max_completion_tokens
+  );
+  const maxOutputTokens = Math.min(
+    Math.max(Number.isFinite(requestedMax) && requestedMax > 0 ? requestedMax : 2048, 256),
+    65536
+  );
+  const factor = Number(model.time_factor_enabled) === 0 ? 1 : getTimeFactor();
+  const inputPrice = Number(model.input_price) || 0;
+  const outputPrice = Number(model.output_price) || 0;
+  const providerCny =
+    ((promptTokens / 1000000) * inputPrice + (maxOutputTokens / 1000000) * outputPrice) * factor;
+  const feeRate = Math.max(
+    MIN_SERVICE_FEE_RATE,
+    model.service_fee_rate != null ? Number(model.service_fee_rate) : SERVICE_FEE_RATE
+  );
+  return Math.max(1, Math.ceil(providerCny * (1 + feeRate) * 100));
+}
+
 async function handleChat(req, res, context) {
   const body = req.body || {};
   const modelName = String(body.model || '');
@@ -627,6 +649,15 @@ async function handleChat(req, res, context) {
   }
   const wallet = getWallet(context.userId);
   if (Number(wallet.balance) <= 0) return sendError(res, 402, '余额不足，请先充值');
+  const promptText = extractTextFromMessages(body.messages);
+  const requiredCents = estimateRequestMaxCostCents(model, body, promptText);
+  if (Number(wallet.balance) < requiredCents) {
+    return sendError(
+      res,
+      402,
+      `余额不足，本次请求预计最高需要 ¥${(requiredCents / 100).toFixed(2)}，请先充值`
+    );
+  }
 
   const oneApiToken = getOneApiToken();
   if (!oneApiToken) return sendError(res, 500, '未找到模型网关令牌，请检查 API_TOKEN.txt');
@@ -823,6 +854,15 @@ app.post('/v1/responses', apiKeyAuth, async (req, res) => {
     }
     const wallet = getWallet(req.apiKey.user_id);
     if (Number(wallet.balance) <= 0) return sendError(res, 402, '余额不足，请先充值');
+    const promptText = JSON.stringify(body.input ?? body.instructions ?? '');
+    const requiredCents = estimateRequestMaxCostCents(model, body, promptText);
+    if (Number(wallet.balance) < requiredCents) {
+      return sendError(
+        res,
+        402,
+        `余额不足，本次请求预计最高需要 ¥${(requiredCents / 100).toFixed(2)}，请先充值`
+      );
+    }
     const key = getAihubmixKey();
     if (!key) return sendError(res, 500, '未配置 AIHubMix API Key');
 

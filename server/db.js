@@ -427,17 +427,22 @@ export function recordUsage({
   db.exec('BEGIN IMMEDIATE');
   try {
     const wallet = getWallet(userId);
-    const next = Number(wallet.balance) - Number(cost);
+    const available = Math.max(0, Number(wallet.balance) || 0);
+    const requestedCost = Math.max(0, Number(cost) || 0);
+    // 余额不足时最多扣到 0，绝不允许钱包变成负数。
+    const charged = Math.min(requestedCost, available);
+    const next = available - charged;
     db.prepare('UPDATE wallets SET balance = ?, updated_at = ? WHERE user_id = ?').run(next, now(), userId);
-    if (cost > 0) {
+    if (charged > 0) {
       db.prepare(
         `INSERT INTO wallet_transactions (user_id, type, amount, balance_after, note, created_at)
          VALUES (?, 'consume', ?, ?, ?, ?)`
-      ).run(userId, -Number(cost), next, `模型调用 ${model}`, now());
+      ).run(userId, -Number(charged), next, `模型调用 ${model}`, now());
     }
+    const billCost = charged;
     if (apiKeyId) {
       db.prepare('UPDATE api_keys SET used_quota = used_quota + ?, last_used_at = ? WHERE id = ?').run(
-        Number(cost),
+        Number(billCost),
         now(),
         Number(apiKeyId)
       );
@@ -453,7 +458,7 @@ export function recordUsage({
       Number(promptTokens) || 0,
       Number(completionTokens) || 0,
       total,
-      Number(cost) || 0,
+      Number(billCost) || 0,
       Number(providerCost) || 0,
       status,
       now()
