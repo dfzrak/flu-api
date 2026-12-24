@@ -1895,7 +1895,7 @@ function AdminPage({
           <div className="eyebrow">ADMIN</div>
           <h1>管理后台</h1>
               <p>
-                当前定价方案：模型基础成本 × 1.1111（约 11.11% 服务费，标准毛利率 10%）。
+                当前定价方案：模型基础成本 × 1.25（含 25% 服务费）。
               </p>
         </div>
       </div>
@@ -1908,7 +1908,7 @@ function AdminPage({
           <StatCard label="总扣费" value={formatCredits(stats.cost)} hint="用户付费" />
           <StatCard label="模型成本" value={formatCredits(stats.providerCost ?? 0)} hint="渠道成本" />
           <StatCard
-            label="毛利润"
+            label="平台收益"
             value={formatCredits(stats.profit ?? 0)}
             hint="总扣费 - 模型成本"
           />
@@ -2031,7 +2031,7 @@ function AdminPage({
         <div className="panel-head">
           <div>
             <h2>模型基础成本</h2>
-            <p>单位：元 / 百万 tokens。这里填写模型基础成本，用户实际扣费会自动 × 1.1111（含约 11.11% 服务费）</p>
+            <p>单位：元 / 百万 tokens。这里填写模型基础成本，用户实际扣费会自动 × 1.25（含 25% 服务费）</p>
           </div>
         </div>
         <div className="model-price-list">

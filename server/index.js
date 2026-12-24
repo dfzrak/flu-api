@@ -69,8 +69,8 @@ import { MODEL_GROUPS, isKnownGroup, modelBelongsToGroup, modelGroupKey, modelGr
 
 initDb();
 
-// 每个付费模型的毛利保护：目标毛利率 10%，即售价 = 基础成本 / 0.9，每笔至少留 1 分钱毛利。
-const MIN_SERVICE_FEE_RATE = 1 / 9;
+// 每个付费模型的毛利保护：目标毛利率 20%，即售价 = 基础成本 / 0.8，每笔至少留 1 分钱毛利。
+const MIN_SERVICE_FEE_RATE = 0.25;
 
 const app = express();
 app.set('trust proxy', 'loopback');
@@ -786,6 +786,17 @@ app.post('/v1/chat/completions', apiKeyAuth, async (req, res) => {
   }
 });
 
+function logResponsesError(entry) {
+  try {
+    fs.appendFileSync(
+      path.join(ROOT, 'server', 'data', 'responses-errors.log'),
+      `${new Date().toISOString()} ${JSON.stringify(entry)}\n`
+    );
+  } catch {
+    // ignore logging failures
+  }
+}
+
 app.post('/v1/responses', apiKeyAuth, async (req, res) => {
   try {
     const body = req.body || {};
@@ -822,9 +833,13 @@ app.post('/v1/responses', apiKeyAuth, async (req, res) => {
         lastError = error;
       }
     }
-    if (!upstream) return sendError(res, 502, `无法连接 AIHubMix: ${lastError?.message || 'unknown'}`);
+    if (!upstream) {
+      logResponsesError({ type: 'connect', model: modelName, error: lastError?.message || 'unknown' });
+      return sendError(res, 502, `无法连接 AIHubMix: ${lastError?.message || 'unknown'}`);
+    }
     if (!upstream.ok) {
       const text = await upstream.text().catch(() => '');
+      logResponsesError({ type: 'upstream', model: modelName, status: upstream.status, body: text.slice(0, 500) });
       return res.status(upstream.status).json({
         success: false,
         message: '模型服务响应调用失败',
@@ -877,6 +892,7 @@ app.post('/v1/responses', apiKeyAuth, async (req, res) => {
         }
         res.end();
       } catch (error) {
+        logResponsesError({ type: 'stream', model: modelName, error: error.message });
         try {
           res.write(`data: ${JSON.stringify({ type: 'error', error: { message: error.message } })}\n\n`);
           res.end();
@@ -934,6 +950,7 @@ app.post('/v1/responses', apiKeyAuth, async (req, res) => {
     res.json(data);
   } catch (error) {
     console.error('[responses] error:', error);
+    logResponsesError({ type: 'exception', error: error.message });
     if (!res.headersSent) sendError(res, 500, error.message);
   }
 });
@@ -1057,7 +1074,7 @@ async function fetchTrackedUpstreamBalance() {
     .prepare("SELECT COALESCE(SUM(credits), 0) AS total FROM payment_orders WHERE status = 'paid'")
     .get();
   const paidCny = (Number(paidRow.total) || 0) / 100;
-  const upstreamBudgetCny = paidCny / (1 + 1 / 9);
+  const upstreamBudgetCny = paidCny / 1.25;
   const usedCny = usedUsd * FX_USD_CNY;
   const remainingCny = upstreamBudgetCny - usedCny;
   return {

@@ -9,9 +9,9 @@ export const DATA_DIR = path.join(__dirname, 'data');
 export const DB_PATH = path.join(DATA_DIR, 'platform.db');
 export const WEB_DIST = path.join(ROOT, 'web', 'dist');
 export const PORT = Number(process.env.PORT || 8787);
-// 目标毛利率 10%：用户消费 100 元，上游成本 90 元，平台毛利 10 元。
-// 售价 = 基础成本 × (1 + 1/9) = 基础成本 / 0.9
-export const SERVICE_FEE_RATE = Number(process.env.SERVICE_FEE_RATE || 1 / 9);
+// 目标毛利率 20%：用户消费 100 元，模型成本 80 元，平台毛利 20 元。
+// 售价 = 基础成本 × (1 + 0.25) = 基础成本 / 0.8
+export const SERVICE_FEE_RATE = Number(process.env.SERVICE_FEE_RATE || 0.25);
 export const FX_USD_CNY = Number(process.env.FX_USD_CNY || 7.1);
 export const ONEAPI_BASE = process.env.ONEAPI_BASE || 'http://127.0.0.1:3000';
 export const ONEAPI_TOKEN_FILE =
