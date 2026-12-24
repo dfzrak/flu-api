@@ -43,6 +43,14 @@
 
 ### Codex CLI（已实测可用）
 
+> **重要：长任务防重连**
+> 如果 Codex 在长任务、长对话时反复重连，必须在 `config.toml` 顶部加入下面两行，然后完全退出并重新打开 Codex：
+> ```toml
+> stream_idle_timeout_ms = 900000
+> stream_max_retries = 10
+> ```
+> 已经配置过 Codex 的用户也要单独补上这两行；不加时短对话正常，长任务容易重连。
+
 配置文件：
 
 - Windows：`C:\Users\用户名\.codex\config.toml`

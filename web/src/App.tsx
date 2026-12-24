@@ -998,6 +998,25 @@ function TutorialPage({ onNavigate }: { onNavigate: (page: string) => void }) {
       <div className="panel">
         <div className="panel-head">
           <div>
+            <h2>Codex 长任务必须加这两行</h2>
+            <p>
+              如果 Codex 在长任务、长对话时反复重连，是因为模型长时间思考、暂时没有输出，客户端误以为断线了。请把下面两行加到 Codex 的 config.toml 里，然后完全退出并重新打开 Codex。
+            </p>
+          </div>
+          <span className="badge badge-blue">重要</span>
+        </div>
+        <pre className="code-block">
+{`stream_idle_timeout_ms = 900000
+stream_max_retries = 10`}
+        </pre>
+        <p className="muted small">
+          放在 config.toml 最上面即可。已经配置过 Codex 的用户也要单独加上这两行；不加的话，短对话正常，长任务容易重连。
+        </p>
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
             <h2>让用户的 AI 自己帮你配置</h2>
             <p>
               复制下面这段话，发给用户的 Codex、Cursor、ChatGPT 或其他 AI。它会打开教程，按步骤帮用户配置模型。
@@ -1184,6 +1203,7 @@ print(resp.choices[0].message.content)`}
             <p><strong>Claude Code 说明：</strong>Claude Code 默认只认 Anthropic 原生协议，不能直接填这个 OpenAI 兼容地址。请优先使用 Codex、Cursor、Cline、Roo Code、Continue、Chatbox 等支持 OpenAI 兼容或 Responses 的客户端；如果必须用 Claude Code，需要额外安装协议转换器。</p>
             <p><strong>模型分组：</strong>创建 Key 时选了哪个分组，就只能用那个分组里的模型。选「全部分组」则都能用。模型 ID 要和模型广场完全一致。</p>
             <p><strong>常见报错：</strong>401 是 Key 错误；402 是余额不够；403 是 Key 分组不允许这个模型；404 是 Base URL 少写或多写了 <code>/v1</code>；502 是模型服务暂时不可用，稍后重试。</p>
+            <p><strong>长任务反复重连：</strong>打开 Codex 的 <code>config.toml</code>，在最上面加 <code>stream_idle_timeout_ms = 900000</code> 和 <code>stream_max_retries = 10</code>，保存后完全退出并重新打开 Codex。</p>
           </div>
 
           <details className="upstream-advanced">
