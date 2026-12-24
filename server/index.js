@@ -74,6 +74,7 @@ import {
   getAihubmixAccessToken,
   AIHUBMIX_ACCESS_TOKEN_FILE,
   getAihubmixKey,
+  getTotokensKey,
 } from './config.js';
 import { MODEL_GROUPS, isKnownGroup, modelBelongsToGroup, modelGroupKey, modelGroupName } from './model-groups.js';
 
@@ -320,10 +321,11 @@ function withModelGroups(models) {
       m.service_fee_rate != null ? Number(m.service_fee_rate) : SERVICE_FEE_RATE
     );
     const round2 = (v) => Math.round(Number(v) * 1e6) / 1e6;
-    // 展示用参考倍率：稳定落在 0.30~0.70，仅作页面展示；实际扣费仍按目标 10% 毛利计算。
-    let hash = 0;
-    for (const ch of String(m.model || '')) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
-    const displayMultiplier = round2(0.3 + (hash % 41) / 100);
+    // 线路倍率按模型配置的真实值展示（没有配置的模型不显示倍率标签）。
+    const displayMultiplier =
+      m.group_multiplier == null || m.group_multiplier === ''
+        ? null
+        : round2(Number(m.group_multiplier));
     return {
       id: m.id,
       model: m.model,
@@ -334,6 +336,8 @@ function withModelGroups(models) {
       group_key: groupKey,
       group_name: modelGroupName(groupKey),
       display_multiplier: displayMultiplier,
+      sell_input_price: round2(Number(m.input_price) * (1 + fee)),
+      sell_output_price: round2(Number(m.output_price) * (1 + fee)),
       sell_cache_hit_price: round2(Number(m.cache_hit_price) * (1 + fee)),
     };
   });
@@ -863,13 +867,18 @@ app.post('/v1/responses', apiKeyAuth, async (req, res) => {
         `余额不足，本次请求预计最高需要 ¥${(requiredCents / 100).toFixed(2)}，请先充值`
       );
     }
-    const key = getAihubmixKey();
-    if (!key) return sendError(res, 500, '未配置 AIHubMix API Key');
+    const providerKeyMap = { anthropic: 'claude', openai: 'gpt', google: 'gemini', xai: 'grok' };
+    const lineKey = providerKeyMap[String(model.provider || '').toLowerCase()] || '';
+    if (!lineKey) {
+      return sendError(res, 400, '该模型暂不支持 Responses 接口，请使用 /v1/chat/completions');
+    }
+    const key = getTotokensKey(lineKey);
+    if (!key) return sendError(res, 500, '该线路暂未配置密钥');
 
     const upstreamBody = { ...body, model: modelName };
     let upstream;
     let lastError;
-    for (const base of ['https://api.inferera.com', 'https://aihubmix.com']) {
+    for (const base of ['https://totokens.cc']) {
       try {
         upstream = await fetchUpstream(`${base}/v1/responses`, {
           method: 'POST',
@@ -1199,7 +1208,7 @@ app.get('/api/admin/stats', adminAuth, (req, res) => {
   res.json({
     success: true,
     stats: getAdminStats(),
-    models: listModels(false),
+    models: listModels(true),
   });
 });
 

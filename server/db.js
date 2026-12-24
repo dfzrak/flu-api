@@ -319,7 +319,7 @@ export function listModels(onlyEnabled = true) {
   const where = onlyEnabled ? 'WHERE enabled = 1' : '';
   return db
     .prepare(
-      `SELECT id, model, display_name, provider, input_price, output_price, cache_hit_price, official_input_price, official_output_price, time_factor_enabled, service_fee_rate, enabled, description
+      `SELECT id, model, display_name, provider, input_price, output_price, cache_hit_price, official_input_price, official_output_price, time_factor_enabled, service_fee_rate, enabled, description, group_multiplier
        FROM model_prices ${where} ORDER BY id ASC`
     )
     .all();

@@ -71,7 +71,7 @@
 先备份原文件，然后在文件里修改或追加。`model` 必须换成用户这个 API Key 分组内可用的模型 ID（可以让用户先看模型广场，或用 Key 请求 `{{BASE_URL}}/v1/models` 查看）：
 
 ```toml
-model = "用户Key分组内的模型ID"   # 例如 gpt-6.3-astra 或 deepseek-flash
+model = "gpt-6.3-astra"   # Codex 请用 GPT / Claude / Gemini / Grok 模型；DeepSeek 不支持 Responses 接口
 model_provider = "ikapi"
 model_reasoning_effort = "medium"
 

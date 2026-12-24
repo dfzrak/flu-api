@@ -36,7 +36,7 @@ type Model = {
   sell_input_price?: number;
   sell_output_price?: number;
   sell_cache_hit_price?: number;
-  display_multiplier?: number;
+  display_multiplier?: number | null;
   cache_supported?: boolean;
 };
 
@@ -138,6 +138,10 @@ function formatTime(ts: number | null | undefined) {
 
 function formatPrice(p: number) {
   return `${Number(p || 0)} 元 / 百万 tokens`;
+}
+
+function formatUnitPrice(p: number) {
+  return `¥${Number(p || 0).toLocaleString('zh-CN', { maximumFractionDigits: 4 })}`;
 }
 
 function NavIcon({ name }: { name: string }) {
@@ -1083,7 +1087,7 @@ stream_max_retries = 10`}
             <div className="simple-tips">
               <p>Windows 配置文件是 <code>C:\Users\你的用户名\.codex\config.toml</code>，macOS/Linux 是 <code>~/.codex/config.toml</code>。先备份原文件，再修改或追加下面这段（原有的其他 provider / MCP 不要删）：</p>
               <pre className="code-block">
-{`model = "你的Key分组内模型ID"   # 例如 gpt-6.3-astra 或 deepseek-flash
+{`model = "gpt-6.3-astra"   # Codex 请用 GPT / Claude / Gemini / Grok 模型；DeepSeek 不支持 Responses 接口
 model_provider = "ikapi"
 model_reasoning_effort = "medium"
 
@@ -1379,16 +1383,31 @@ function ModelsPage({
           <div className="model-card" key={m.id}>
             <div className="model-card-head">
               <div className="model-logo">{m.provider.slice(0, 2).toUpperCase()}</div>
-              <span className="badge badge-blue">{m.group_name || '其他模型'}</span>
+              <div className="model-card-tags">
+                {m.display_multiplier != null && (
+                  <span className="model-rate-badge" title="线路倍率">
+                    <span className="model-rate-label">倍率</span>
+                    <strong>×{Number(m.display_multiplier).toFixed(1)}</strong>
+                  </span>
+                )}
+                <span className="badge badge-blue">{m.group_name || '其他模型'}</span>
+              </div>
             </div>
             <h2>{m.display_name}</h2>
             <div className="model-id">{m.model}</div>
             <p className="muted">{m.description}</p>
-            <div className="model-cache">
-              参考倍率：x{Number(m.display_multiplier ?? 0.5).toFixed(2)}
+            <div className="model-price-grid">
+              <div>
+                <span>输入 / 百万 tokens</span>
+                <strong>{formatUnitPrice(m.sell_input_price ?? 0)}</strong>
+              </div>
+              <div>
+                <span>输出 / 百万 tokens</span>
+                <strong>{formatUnitPrice(m.sell_output_price ?? 0)}</strong>
+              </div>
             </div>
             <div className="model-cache">
-              缓存命中输入：{formatPrice(m.sell_cache_hit_price ?? 0)}
+              缓存命中输入：{formatUnitPrice(m.sell_cache_hit_price ?? 0)} / 百万 tokens
             </div>
             <button className="btn btn-ghost btn-block" onClick={() => onNavigate('playground')}>
               使用该模型
@@ -1739,7 +1758,7 @@ function PlaygroundPage({
               {meta && (
                 <span className="muted small">
                   prompt {meta.prompt_tokens ?? '-'} / completion {meta.completion_tokens ?? '-'} / 扣费{' '}
-                  {cost ? formatCredits(cost) : '-'}
+                  {cost ? formatCredits(Number(cost)) : '-'}
                 </span>
               )}
             </div>
@@ -1824,6 +1843,8 @@ function AdminPage({
   onModelsChange: () => Promise<void>;
 }) {
   const [users, setUsers] = useState<any[]>([]);
+  const USERS_PER_PAGE = 6;
+  const [userPage, setUserPage] = useState(1);
   const [stats, setStats] = useState<any>(null);
   const [models, setModels] = useState<Model[]>([]);
   const [paymentOrders, setPaymentOrders] = useState<PaymentOrder[]>([]);
@@ -1841,6 +1862,13 @@ function AdminPage({
     setModels(s.models || []);
     setPaymentOrders(p.orders || []);
   };
+
+  const userTotalPages = Math.max(1, Math.ceil(users.length / USERS_PER_PAGE));
+  const currentUserPage = Math.min(userPage, userTotalPages);
+  const visibleUsers = users.slice(
+    (currentUserPage - 1) * USERS_PER_PAGE,
+    currentUserPage * USERS_PER_PAGE
+  );
 
   useEffect(() => {
     load().catch(() => {});
@@ -1917,7 +1945,7 @@ function AdminPage({
           <div className="eyebrow">ADMIN</div>
           <h1>管理后台</h1>
               <p>
-                当前定价方案：模型基础成本 × 1.25（含 25% 服务费）。
+                当前定价方案：最终售价 = 模型基础成本 × 2.5（毛利率 60%）。
               </p>
         </div>
       </div>
@@ -2008,7 +2036,7 @@ function AdminPage({
         <div className="panel-head">
           <div>
             <h2>用户列表</h2>
-            <p>可手动调整用户余额</p>
+            <p>共 {users.length} 位用户，每页 {USERS_PER_PAGE} 条，可手动调整用户余额</p>
           </div>
         </div>
         <div className="table-wrap">
@@ -2023,7 +2051,7 @@ function AdminPage({
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
+              {visibleUsers.map((u) => (
                 <tr key={u.id}>
                   <td>{u.id}</td>
                   <td>{u.username}</td>
@@ -2047,13 +2075,34 @@ function AdminPage({
             </tbody>
           </table>
         </div>
+        <div className="pagination">
+          <button
+            type="button"
+            className="btn btn-ghost btn-small"
+            disabled={currentUserPage <= 1}
+            onClick={() => setUserPage(Math.max(1, currentUserPage - 1))}
+          >
+            上一页
+          </button>
+          <span className="pagination-info">
+            第 {currentUserPage} / {userTotalPages} 页 · 共 {users.length} 位用户
+          </span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-small"
+            disabled={currentUserPage >= userTotalPages}
+            onClick={() => setUserPage(Math.min(userTotalPages, currentUserPage + 1))}
+          >
+            下一页
+          </button>
+        </div>
       </div>
 
       <div className="panel">
         <div className="panel-head">
           <div>
             <h2>模型基础成本</h2>
-            <p>单位：元 / 百万 tokens。这里填写模型基础成本，用户实际扣费会自动 × 1.25（含 25% 服务费）</p>
+            <p>单位：元 / 百万 tokens。这里填写模型基础成本，用户实际扣费 = 成本 × 2.5（毛利率 60%）。</p>
           </div>
         </div>
         <div className="model-price-list">

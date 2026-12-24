@@ -1,13 +1,13 @@
 # AI 集合平台原型（ik API）
 
-自用 AI API 集合平台 MVP：用户、钱包、模拟充值、API Key、模型广场、Playground、用量日志、管理后台。底层由 One API 负责转发 DeepSeek。
+自用 AI API 集合平台 MVP：用户、钱包、模拟充值、API Key、模型广场、Playground、用量日志、管理后台。底层由 One API 网关统一转发多条线路。
 
 ## 已实现
 
 - 用户注册 / 登录 / 退出
 - 钱包余额、模拟充值、资金流水
 - API Key 创建、删除、额度、用量统计
-- 模型广场（DeepSeek V4.1 Flash / V4 Pro）
+- 模型广场（Claude / GPT / Gemini / Grok / DeepSeek 系列，当前开放 27 个模型）
 - Playground 在线测试
 - OpenAI 兼容接口：`POST /v1/chat/completions`、`GET /v1/models`
 - 用量日志与扣费
@@ -24,7 +24,7 @@
 
 - Base URL：`http://127.0.0.1:8787/v1`
 - API Key：在平台「API Key」页面创建
-- 模型：`deepseek-flash`、`deepseek-v4-pro`
+- 模型：以模型广场当前开放的模型为准，例如 `deepseek-flash`、`gpt-6.3-astra`、`claude-opus-5-5`
 
 ```bash
 curl http://127.0.0.1:8787/v1/chat/completions \
@@ -37,7 +37,7 @@ curl http://127.0.0.1:8787/v1/chat/completions \
 
 - 界面统一显示人民币（内部用“分”存储：100 分 = 1 元）
 - 模型价格单位：元 / 百万 tokens，可在管理后台修改
-- 调用成功后按上游返回的 usage 扣费
+- 调用成功后按接口返回的 usage 扣费
 - 流式调用会解析 usage；没有 usage 时按字符数估算
 - 充值订单：到账金额 = 实际支付金额（V免签识别金额如 10.01 元，到账 ¥10.01）
 
@@ -45,7 +45,7 @@ curl http://127.0.0.1:8787/v1/chat/completions \
 
 - 后端：Node.js 24 + Express + `node:sqlite`
 - 前端：React 18 + Vite + TypeScript
-- 网关：One API v0.6.10 + DeepSeek
+- 网关：One API v0.6.10（多线路）
 - 数据：`server/data/platform.db`（SQLite）
 
 ## 目录
@@ -83,21 +83,13 @@ npm run dev
 
 停止平台后删除 `server/data/platform.db`，再次启动会自动建表并创建默认管理员。
 
-## AIHubMix 全量模型
+## 模型与定价（2026-12-24 调整）
 
-- 模型源：`https://aihubmix.com/api/v1/models`
-- 只保留各系列最新/呼声高的模型，清理旧版本：规则在 `server/model-retention.js`，当前保留 93 个（91 个模型 + `deepseek-flash` / `deepseek-v4-pro` 两个别名；OpenAI 系列包含 GPT 5.5、5.6、6、6.1、6.2、6.3）
-- 模型名保留 AIHubMix 英文原名（例如 DeepSeek V4.1 Flash、Gemini Helium），简介自动生成中文说明（能力、输入模态、上下文、最大输出、免费标记）
-- 更新模型：修改 `server/model-retention.js` 后运行 `node server/import-aihubmix.js`，会导入新模型并删除不在保留清单里的旧模型
-- AIHubMix 充值后运行 `node server/import-aihubmix.js` 和 `node server/activate-aihubmix.js`，会刷新价格并启用全部模型
-- 上游成本预算（全自动，无需手动填金额）：
-  - 用模型 API Key 调用 AIHubMix `/dashboard/billing/usage` 获取累计消耗美元
-  - 自动读取平台 `payment_orders` 已到账充值总额，按「已收款 ÷ 1.35 = 应留上游成本」计算预算，再减去 AIHubMix 已消耗成本（× 7.1 汇率）
-  - `GET /api/admin/upstream/balance` 返回 `mode: budget`，每 30 秒刷新
-  - 如果以后有 Management Key（fd 开头），可在面板「高级」中保存，改为直连 `/api/user/self` 查询真实余额
-- 用户省钱对比：`GET /api/me/savings` 用官方公开参考价（models.dev 官方 provider 价格，导入时写入 `official_input_price` / `official_output_price`）计算同样用量在官方直充需要多少，对比平台实际扣费与已节省金额/比例；首页「我的用量对比」展示
-- 定价策略：AIHubMix 模型按基础成本价 + 35% 服务费，模型广场显示用户实际扣费价（`sell_input_price` / `sell_output_price`）
-- 其余非 chat 接口的模型（Responses/Claude/Gemini 专用接口）以及图片/视频/TTS 模型暂未接入，因为当前平台只支持 Chat Completions 计费
+- 当前开放 27 个模型：Claude 5 个、GPT 11 个、Gemini 6 个、Grok 3 个、DeepSeek 2 个；其余 66 个模型已下架隐藏
+- 模型展示真实线路倍率：Claude 1.6×、GPT 0.6×、Gemini 1.3×、Grok 0.6×；DeepSeek 不显示倍率标签
+- 平台成本（元 / 百万 tokens）按线路真实价格录入，最终售价 = 基础成本 × 2.5（毛利率 60%）
+- 页面只展示最终售价，不单独列出其他费用项；模型旁显示线路倍率徽章- 模型价格可在管理后台「模型基础成本」中调整，保存后模型广场与计费同步生效
+- 用户省钱对比：`GET /api/me/savings` 仍使用官方公开参考价（models.dev 官方 provider 价格）对比平台实际扣费与已节省金额/比例；首页「我的用量对比」展示
 - SEO：已加入 title/description/keywords、robots.txt、sitemap.xml 和静态兜底内容；要真正被搜索引擎收录，还需要公网域名 + 公网服务器 + HTTPS，并到百度/Google/Bing 提交站点
 
 ## Logo
@@ -146,7 +138,7 @@ tailscale funnel --https=8443 --bg --yes 8787
 
 ## 模型分组与 API Key 限制
 
-- 模型广场按系列分组：DeepSeek、OpenAI GPT、Claude、Gemini、Qwen、GLM、Kimi、MiniMax、豆包、文心、混元、MiMo、Llama/Muse、Mistral、Grok 等
+- 模型广场按系列分组：Claude、OpenAI GPT、Gemini、Grok、DeepSeek（当前仅开放这些分组）
 - 创建 API Key 时可选择「可用模型分组」；不选表示全部分组
 - 分组 Key 调用 `GET /v1/models` 只返回该分组模型；调用其他分组的模型返回 403
 - 教程页包含通用 Agent 配置说明（Chatbox / Cherry Studio / Cursor / Cline / Dify / OpenAI SDK 等 OpenAI 兼容客户端）
@@ -164,5 +156,5 @@ tailscale funnel --https=8443 --bg --yes 8787
 
 - 这是原型：支付使用个人经营码/支付宝码 + V免签通知，不是微信/支付宝官方商户接口；不包含发票/备案/生成式 AI 合规。
 - 平台后端只监听 `127.0.0.1:8787`；One API 默认监听所有网卡，注意本机防火墙。
-- One API 上游令牌路径：`D:\dsh\api-relay\API_TOKEN.txt`，可在 `server/config.js` 修改。
+- One API 网关令牌路径：`D:\dsh\api-relay\API_TOKEN.txt`，可在 `server/config.js` 修改。
 - 不要将 `server/data/platform.db`、API Key、管理员密码上传到公开仓库。

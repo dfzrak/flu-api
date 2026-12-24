@@ -1616,6 +1616,127 @@ select option {
   }
 }
 
+/* Model rate badge, pricing and pagination */
+.model-card-tags {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.model-rate-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 7px 12px 6px;
+  border-radius: 999px;
+  color: #fff7ed;
+  background: linear-gradient(135deg, #f97316 0%, #ef4444 52%, #ec4899 100%);
+  box-shadow: 0 10px 26px rgba(239, 68, 68, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-shadow: 0 1px 8px rgba(127, 29, 29, 0.35);
+}
+
+.model-rate-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.92;
+}
+
+.model-price-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.model-price-grid > div {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(4, 9, 22, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.model-price-grid span {
+  font-size: 10.5px;
+  color: var(--muted-2);
+}
+
+.model-price-grid strong {
+  font-size: 18px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: var(--ink-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding-top: 16px;
+  flex-wrap: wrap;
+}
+
+.pagination-info {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Global polish */
+.panel,
+.stat-card,
+.model-card,
+.tutorial-step,
+.hero-panel,
+.wallet-hero {
+  transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
+}
+
+.panel:hover {
+  border-color: rgba(125, 211, 252, 0.22);
+}
+
+.btn:focus-visible,
+.field input:focus-visible,
+.field select:focus-visible,
+.model-search input:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.table td {
+  vertical-align: middle;
+}
+
+.table tbody tr:hover td {
+  background: rgba(125, 211, 252, 0.055);
+}
+
+@media (max-width: 560px) {
+  .model-price-grid {
+    grid-template-columns: 1fr;
+  }
+  .pagination {
+    gap: 8px;
+  }
+  .panel {
+    padding: 16px;
+    border-radius: 18px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

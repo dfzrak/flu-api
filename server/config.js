@@ -74,3 +74,21 @@ export function getOneApiToken() {
   }
   return cachedOneApiToken;
 }
+
+// 线路 Key：claude / gpt / gemini / grok，与 One API 中的渠道一一对应。
+export const TOTOKENS_DIR =
+  process.env.TOTOKENS_DIR || path.resolve(ROOT, '..', 'api-relay');
+const cachedTotokensKeys = new Map();
+export function getTotokensKey(provider) {
+  const name = String(provider || '').toLowerCase();
+  if (!['claude', 'gpt', 'gemini', 'grok'].includes(name)) return '';
+  if (cachedTotokensKeys.has(name)) return cachedTotokensKeys.get(name);
+  let key = '';
+  try {
+    key = fs.readFileSync(path.join(TOTOKENS_DIR, `totokens-${name}.key`), 'utf8').trim();
+  } catch {
+    key = '';
+  }
+  cachedTotokensKeys.set(name, key);
+  return key;
+}
