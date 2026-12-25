@@ -449,6 +449,13 @@ function Dashboard({
             <button className="btn btn-ghost" onClick={() => onNavigate('keys')}>
               创建 API Key
             </button>
+            <div className="hero-value" title="同样预算，在本站约能跑 3 倍用量">
+              <div className="hero-value-num">3×</div>
+              <div className="hero-value-copy">
+                <strong>同样预算</strong>
+                <span>在本站约能跑 3 倍用量</span>
+              </div>
+            </div>
           </div>
         </div>
         <div className="hero-orbit">
