@@ -816,7 +816,9 @@ function apiKeyAuth(req, res, next) {
   if (row.status !== 1) return sendError(res, 403, 'API Key 已禁用');
   if (row.user_status !== 1) return sendError(res, 403, '用户已被禁用');
   if (row.quota > 0 && row.used_quota >= row.quota) return sendError(res, 402, 'API Key 额度已用完');
-  if (Number(row.balance) <= 0) return sendError(res, 402, '账户余额不足');
+  // 余额为 0 也允许拉取模型列表，方便新用户先配置再充值。
+  const isModelList = req.method === 'GET' && req.path === '/v1/models';
+  if (!isModelList && Number(row.balance) <= 0) return sendError(res, 402, '账户余额不足');
   req.apiKey = row;
   req.user = { id: row.user_id, role: row.user_role };
   next();
