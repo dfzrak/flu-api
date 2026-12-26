@@ -29,6 +29,7 @@ export function initDb() {
     CREATE TABLE IF NOT EXISTS wallets (
       user_id INTEGER PRIMARY KEY,
       balance INTEGER NOT NULL DEFAULT 0,
+      real_balance INTEGER NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL
     );
 
@@ -120,8 +121,15 @@ export function initDb() {
   `);
 
   ensureColumn('model_prices', 'cache_hit_price', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('wallets', 'real_balance', 'INTEGER NOT NULL DEFAULT 0');
+  // 老用户没有赠送比例：显示余额等于实际余额。
+  try {
+    db.prepare('UPDATE wallets SET real_balance = balance WHERE real_balance = 0 AND balance > 0').run();
+  } catch (error) {
+    console.error('[db] 无法初始化 real_balance：', error.message);
+  }
   ensureColumn('model_prices', 'time_factor_enabled', 'INTEGER NOT NULL DEFAULT 1');
-  ensureColumn('model_prices', 'service_fee_rate', 'REAL NOT NULL DEFAULT 0.25');
+  ensureColumn('model_prices', 'service_fee_rate', 'REAL NOT NULL DEFAULT 0.4285714285714286');
   ensureColumn('usage_logs', 'provider_cost', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('payment_orders', 'pay_amount', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('api_keys', 'model_group', "TEXT NOT NULL DEFAULT ''");
@@ -134,9 +142,9 @@ export function initDb() {
   } catch (error) {
     console.error('[db] 无法创建用户名唯一索引，存在重复用户名，请先清理：', error.message);
   }
-  // 所有模型至少保留 25% 服务费，对应 20% 标准毛利率。
+  // 所有模型至少保留约 42.86% 服务费，对应 30% 标准毛利率。
   try {
-    const targetFee = 0.25;
+    const targetFee = 1 / 0.7 - 1;
     db.prepare('UPDATE model_prices SET service_fee_rate = ? WHERE service_fee_rate IS NULL OR service_fee_rate < ?').run(targetFee, targetFee);
   } catch (error) {
     console.error('[db] 无法执行最低服务费保护：', error.message);
@@ -299,12 +307,18 @@ export function adjustBalance(userId, delta, type, note = '') {
   try {
     const wallet = getWallet(userId);
     const next = Number(wallet.balance) + Number(delta);
-    if (next < 0) {
+    const nextReal = Number(wallet.real_balance || 0) + Number(delta);
+    if (next < 0 || nextReal < 0) {
       const error = new Error('INSUFFICIENT_BALANCE');
       error.code = 'INSUFFICIENT_BALANCE';
       throw error;
     }
-    db.prepare('UPDATE wallets SET balance = ?, updated_at = ? WHERE user_id = ?').run(next, now(), userId);
+    db.prepare('UPDATE wallets SET balance = ?, real_balance = ?, updated_at = ? WHERE user_id = ?').run(
+      next,
+      nextReal,
+      now(),
+      userId
+    );
     db.prepare(
       `INSERT INTO wallet_transactions (user_id, type, amount, balance_after, note, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`
@@ -347,7 +361,7 @@ export function updateModelPrice(id, inputPrice, outputPrice, enabled, cacheHitP
   return db.prepare('SELECT * FROM model_prices WHERE id = ?').get(Number(id));
 }
 
-export function upsertImportedModel({ model, display_name, provider, input_price, output_price, cache_hit_price, description, time_factor_enabled = 0, service_fee_rate = 0.25, official_input_price, official_output_price }) {
+export function upsertImportedModel({ model, display_name, provider, input_price, output_price, cache_hit_price, description, time_factor_enabled = 0, service_fee_rate = 1 / 0.7 - 1, official_input_price, official_output_price }) {
   db.prepare(
     `INSERT INTO model_prices
       (model, display_name, provider, input_price, output_price, cache_hit_price, official_input_price, official_output_price, time_factor_enabled, service_fee_rate, enabled, description)
@@ -374,7 +388,7 @@ export function upsertImportedModel({ model, display_name, provider, input_price
     Number(official_input_price) || 0,
     Number(official_output_price) || 0,
     time_factor_enabled ? 1 : 0,
-    Number(service_fee_rate) || 0.25,
+    Number(service_fee_rate) || 1 / 0.7 - 1,
     description || ''
   );
 }
@@ -406,7 +420,7 @@ export function deleteApiKey(userId, id) {
 export function findApiKeyByHash(keyHash) {
   return db
     .prepare(
-      `SELECT k.*, u.status AS user_status, u.role AS user_role, w.balance AS balance
+      `SELECT k.*, u.status AS user_status, u.role AS user_role, w.balance AS balance, w.real_balance AS real_balance
        FROM api_keys k
        JOIN users u ON u.id = k.user_id
        JOIN wallets w ON w.user_id = k.user_id
@@ -438,19 +452,29 @@ export function recordUsage({
   db.exec('BEGIN IMMEDIATE');
   try {
     const wallet = getWallet(userId);
-    const available = Math.max(0, Number(wallet.balance) || 0);
+    const displayAvail = Math.max(0, Number(wallet.balance) || 0);
+    const realAvail = Math.max(0, Number(wallet.real_balance) || 0);
     const requestedCost = Math.max(0, Number(cost) || 0);
-    // 余额不足时最多扣到 0，绝不允许钱包变成负数。
-    const charged = Math.min(requestedCost, available);
-    const next = available - charged;
-    db.prepare('UPDATE wallets SET balance = ?, updated_at = ? WHERE user_id = ?').run(next, now(), userId);
-    if (charged > 0) {
+    // 实际扣费按 real_balance 计；显示余额按当前显示/实际比例同步扣减，绝不为负。
+    const realCharge = Math.min(requestedCost, realAvail);
+    const ratio = realAvail > 0 ? displayAvail / realAvail : 1;
+    let displayCharge = Math.min(displayAvail, Math.round(realCharge * ratio));
+    if (realCharge >= realAvail && realAvail > 0) displayCharge = displayAvail;
+    const nextReal = realAvail - realCharge;
+    const next = displayAvail - displayCharge;
+    db.prepare('UPDATE wallets SET balance = ?, real_balance = ?, updated_at = ? WHERE user_id = ?').run(
+      next,
+      nextReal,
+      now(),
+      userId
+    );
+    if (displayCharge > 0) {
       db.prepare(
         `INSERT INTO wallet_transactions (user_id, type, amount, balance_after, note, created_at)
          VALUES (?, 'consume', ?, ?, ?, ?)`
-      ).run(userId, -Number(charged), next, `模型调用 ${model}`, now());
+      ).run(userId, -Number(displayCharge), next, `模型调用 ${model}`, now());
     }
-    const billCost = charged;
+    const billCost = realCharge;
     if (apiKeyId) {
       db.prepare('UPDATE api_keys SET used_quota = used_quota + ?, last_used_at = ? WHERE id = ?').run(
         Number(billCost),
@@ -540,7 +564,9 @@ export function setSetting(key, value) {
 
 export function getUserSavings(userId) {
   const rechargedRow = db
-    .prepare("SELECT COALESCE(SUM(credits), 0) AS total FROM payment_orders WHERE user_id = ? AND status = 'paid'")
+    .prepare(
+      "SELECT COALESCE(SUM(CAST(ROUND(pay_amount * 100) AS INTEGER)), 0) AS total FROM payment_orders WHERE user_id = ? AND status = 'paid'"
+    )
     .get(userId);
   const rows = db
     .prepare(
@@ -668,11 +694,16 @@ export function confirmPaymentOrder(id, adminId) {
       error.code = 'INVALID_STATUS';
       throw error;
     }
-    const credits = Math.round(Number(order.pay_amount || order.amount) * 100);
+    const paidCents = Math.round(Number(order.pay_amount || order.amount) * 100);
+    const tierYuan = Number(order.amount);
+    const bonusTiers = { 10: 2000, 30: 5000, 50: 7000, 100: 15000 };
+    const credits = bonusTiers[tierYuan] || paidCents;
     const wallet = getWallet(order.user_id);
     const next = Number(wallet.balance) + credits;
-    db.prepare('UPDATE wallets SET balance = ?, updated_at = ? WHERE user_id = ?').run(
+    const nextReal = Number(wallet.real_balance || 0) + paidCents;
+    db.prepare('UPDATE wallets SET balance = ?, real_balance = ?, updated_at = ? WHERE user_id = ?').run(
       next,
+      nextReal,
       now(),
       order.user_id
     );

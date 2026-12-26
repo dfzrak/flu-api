@@ -759,13 +759,18 @@ function WalletPage({
         <div className="wallet-actions">
           <div className="muted small">真实收款：扫码支付后由管理员确认到账</div>
           <div className="recharge-row">
-            {[10, 50, 100].map((value) => (
+            {[
+              { pay: 10, get: 20 },
+              { pay: 30, get: 50 },
+              { pay: 50, get: 70 },
+              { pay: 100, get: 150 },
+            ].map((tier) => (
               <button
-                key={value}
-                className={`btn ${amount === value ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => setAmount(value)}
+                key={tier.pay}
+                className={`btn ${amount === tier.pay ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setAmount(tier.pay)}
               >
-                {value} 元
+                充 {tier.pay} 得 {tier.get}
               </button>
             ))}
           </div>
@@ -787,8 +792,8 @@ function WalletPage({
             </button>
           </div>
           <p className="muted small">
-            你选择的是充值金额。实际支付金额默认等于充值金额；如果同时存在同金额的未支付订单，V免签会自动加 0.01 元用于区分。
-            请以订单页显示的实付金额为准，到账金额等于实付金额。
+            充值到账为赠送后余额，赠送余额按比例抵扣；实际支付金额默认等于所选档位，如遇同金额订单冲突会加 0.01 元区分。
+            请以订单页显示的实付金额为准。
             <br />
             充值未到账请联系管理员：<strong>dfzrak</strong>
           </p>
@@ -2117,7 +2122,7 @@ function AdminPage({
           <div className="eyebrow">ADMIN</div>
           <h1>管理后台</h1>
               <p>
-                当前定价方案：最终售价 = 模型基础成本 × 2.5（毛利率 60%）。
+                当前定价方案：最终售价 = 模型基础成本 ÷ 0.7（毛利率 30%）。
               </p>
         </div>
       </div>
@@ -2286,7 +2291,7 @@ function AdminPage({
         <div className="panel-head">
           <div>
             <h2>模型基础成本</h2>
-            <p>单位：元 / 百万 tokens。这里填写模型基础成本，用户实际扣费 = 成本 × 2.5（毛利率 60%）。</p>
+            <p>单位：元 / 百万 tokens。这里填写模型基础成本，用户实际扣费 = 成本 ÷ 0.7（毛利率 30%）。</p>
           </div>
         </div>
         <div className="model-price-list">

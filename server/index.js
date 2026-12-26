@@ -85,7 +85,7 @@ import { MODEL_GROUPS, isKnownGroup, modelBelongsToGroup, modelGroupKey, modelGr
 initDb();
 
 // 每个付费模型的毛利保护：目标毛利率 20%，即售价 = 基础成本 / 0.8，每笔至少留 1 分钱毛利。
-const MIN_SERVICE_FEE_RATE = 0.25;
+const MIN_SERVICE_FEE_RATE = 1 / 0.7 - 1;
 
 const app = express();
 app.set('trust proxy', 'loopback');
@@ -656,10 +656,10 @@ async function handleChat(req, res, context) {
     );
   }
   const wallet = getWallet(context.userId);
-  if (Number(wallet.balance) <= 0) return sendError(res, 402, '余额不足，请先充值');
+  if (Number(wallet.real_balance || 0) <= 0) return sendError(res, 402, '余额不足，请先充值');
   const promptText = extractTextFromMessages(body.messages);
   const requiredCents = estimateRequestMaxCostCents(model, body, promptText);
-  if (Number(wallet.balance) < requiredCents) {
+  if (Number(wallet.real_balance || 0) < requiredCents) {
     return sendError(
       res,
       402,
@@ -818,7 +818,7 @@ function apiKeyAuth(req, res, next) {
   if (row.quota > 0 && row.used_quota >= row.quota) return sendError(res, 402, 'API Key 额度已用完');
   // 余额为 0 也允许拉取模型列表，方便新用户先配置再充值。
   const isModelList = req.method === 'GET' && req.path === '/v1/models';
-  if (!isModelList && Number(row.balance) <= 0) return sendError(res, 402, '账户余额不足');
+  if (!isModelList && Number(row.real_balance || 0) <= 0) return sendError(res, 402, '账户余额不足');
   req.apiKey = row;
   req.user = { id: row.user_id, role: row.user_role };
   next();
@@ -863,10 +863,10 @@ app.post('/v1/responses', apiKeyAuth, async (req, res) => {
       return sendError(res, 403, `当前 API Key 仅允许使用「${modelGroupName(req.apiKey.model_group)}」中的模型`);
     }
     const wallet = getWallet(req.apiKey.user_id);
-    if (Number(wallet.balance) <= 0) return sendError(res, 402, '余额不足，请先充值');
+    if (Number(wallet.real_balance || 0) <= 0) return sendError(res, 402, '余额不足，请先充值');
     const promptText = JSON.stringify(body.input ?? body.instructions ?? '');
     const requiredCents = estimateRequestMaxCostCents(model, body, promptText);
-    if (Number(wallet.balance) < requiredCents) {
+    if (Number(wallet.real_balance || 0) < requiredCents) {
       return sendError(
         res,
         402,
